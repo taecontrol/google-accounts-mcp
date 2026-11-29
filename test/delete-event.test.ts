@@ -209,6 +209,7 @@ it.each([false, true])("deletes exactly the named event, occurrence: %s", async 
   );
   expect(new URL(sent[1]!.url).searchParams.get("sendUpdates")).toBe("all");
   expect(sent[1]!.headers.get("If-Match")).toBe('"version-1"');
+  expect(sent[1]!.headers.get("Content-Type")).toBe("application/json");
   expect(sent[1]!.body).toBeUndefined();
 });
 

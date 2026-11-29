@@ -8,11 +8,17 @@ import { sendValues } from "../src/google/chat-send";
 import { ToolFailure } from "../src/mcp/failures";
 import { TOOLS } from "../src/mcp/tools";
 import { answer, decided, digest, get, page, post } from "./support/approvals";
-import { CHAT_SCOPES, fieldPaths } from "./support/chat";
+import { CHAT_SCOPES, chatRoutes, fieldPaths } from "./support/chat";
 import { onceRows } from "./support/draft";
 import { deferred } from "./support/google";
 import { network } from "./support/network";
-import { expectError, fixture, PERSONAL, toolCall } from "./support/permissions";
+import {
+  expectError,
+  fixture,
+  PERSONAL,
+  toolCall,
+  unconfirmedMessage,
+} from "./support/permissions";
 import { setTool } from "./support/uploads";
 
 const CHAT = "https://chat.googleapis.com/v1";
@@ -100,6 +106,45 @@ const send = (f: Fixture, args: Record<string, unknown> = {}) =>
     text: "Looks good",
     ...args,
   });
+
+it("opens a direct message with one setup request and returns its conversation", async () => {
+  const f = await chatAccount({ open_direct_message: "allow" });
+  const log = chatRoutes({ "POST spaces:setup": () => Response.json({ name: DM }) });
+  const to = DANA.email;
+  expect(
+    await answer(await toolCall(f.mcp, "open_direct_message", { account: PERSONAL, to })),
+  ).toEqual({
+    account: PERSONAL,
+    conversation: DM,
+  });
+  expect(log).toEqual([
+    {
+      method: "POST",
+      path: "spaces:setup",
+      params: new URLSearchParams(),
+      body: {
+        space: { spaceType: "DIRECT_MESSAGE" },
+        memberships: [{ member: { name: `users/${to}`, type: "HUMAN" } }],
+      },
+    },
+  ]);
+});
+
+it.each([
+  ["invalid JSON", () => new Response("invalid JSON")],
+  ["an invalid conversation ID", () => Response.json({ name: `${DM}/extra` })],
+] as const)(
+  "leaves a direct message setup unconfirmed when Google returns %s",
+  async (_case, response) => {
+    const f = await chatAccount({ open_direct_message: "allow" });
+    chatRoutes({ "POST spaces:setup": response });
+    await expectError(
+      await toolCall(f.mcp, "open_direct_message", { account: PERSONAL, to: DANA.email }),
+      "google_unavailable",
+      unconfirmedMessage(PERSONAL),
+    );
+  },
+);
 
 it.each([
   { reply: undefined, offered: true },
