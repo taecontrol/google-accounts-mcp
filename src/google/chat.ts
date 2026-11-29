@@ -17,16 +17,22 @@ export const ConversationId = Schema.String.check(
 );
 export const CONVERSATION_EXPECTS =
   "a conversation ID such as spaces/AAAA: spaces/ and 1 to 100 letters, digits, hyphens, or underscores";
+export const MessageName = Schema.String.check(
+  Schema.isPattern(/^spaces\/[A-Za-z0-9_-]+\/messages\/[^/]+$/),
+);
+export const conversationOf = (messageName: string) =>
+  messageName.slice(0, messageName.indexOf("/messages/"));
 export const Timestamp = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/),
   Schema.makeFilter((time) => googleInstant(time, "down") !== null),
 );
+const SpaceType = Schema.Literals(["DIRECT_MESSAGE", "GROUP_CHAT", "SPACE"]);
 const SpaceList = Schema.Struct({
   spaces: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
         name: SpaceName,
-        spaceType: Schema.Literals(["DIRECT_MESSAGE", "GROUP_CHAT", "SPACE"]),
+        spaceType: SpaceType,
         displayName: Schema.optionalKey(Schema.String),
         singleUserBotDm: Schema.optionalKey(Schema.Boolean),
         lastActiveTime: Schema.optionalKey(Timestamp),
@@ -52,7 +58,7 @@ const MemberList = Schema.Struct({
   nextPageToken: Schema.optionalKey(Schema.String),
 });
 const SpaceInfo = Schema.Struct({
-  spaceType: Schema.Literals(["DIRECT_MESSAGE", "GROUP_CHAT", "SPACE"]),
+  spaceType: SpaceType,
   displayName: Schema.optionalKey(Schema.String),
   singleUserBotDm: Schema.optionalKey(Schema.Boolean),
   spaceThreadingState: Schema.optionalKey(Schema.String),

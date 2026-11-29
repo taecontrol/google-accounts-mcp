@@ -10,8 +10,10 @@ import { decodeResponse, getFrom } from "./get";
 import {
   CHAT_API,
   ConversationId,
+  conversationOf,
   conversationRefused,
   conversationValues,
+  MessageName,
   readSpace,
   Timestamp,
 } from "./chat";
@@ -29,7 +31,7 @@ export const MAX_SENDER = 254;
 export const MAX_SEARCH_PAGE = 2_000;
 
 const GoogleMessage = Schema.Struct({
-  name: Schema.String.check(Schema.isPattern(/^spaces\/[A-Za-z0-9_-]+\/messages\/[^/]+$/)),
+  name: MessageName,
   sender: Schema.Struct({
     name: Schema.String,
     type: Schema.optionalKey(Schema.String),
@@ -76,7 +78,7 @@ const chatMessage = (item: typeof GoogleMessage.Type): ChatMessage => {
   const email = normalizeEmail(sender.email);
   return {
     message: item.name,
-    conversation: item.name.slice(0, item.name.indexOf("/messages/")),
+    conversation: conversationOf(item.name),
     thread: item.thread.name,
     ...(item.threadReply ? { thread_reply: true } : {}),
     from:
@@ -91,6 +93,8 @@ const chatMessage = (item: typeof GoogleMessage.Type): ChatMessage => {
 export const ThreadId = Schema.String.check(
   Schema.isPattern(/^spaces\/[A-Za-z0-9_-]{1,100}\/threads\/[A-Za-z0-9_-]{1,100}$/),
 );
+export const THREAD_EXPECTS =
+  "a thread ID of this conversation from a message's thread: the conversation ID, /threads/, and 1 to 100 letters, digits, hyphens, or underscores";
 export const threadIssue = (args: { conversation: string; thread?: string }) =>
   args.thread === undefined || args.thread.startsWith(`${args.conversation}/threads/`)
     ? true

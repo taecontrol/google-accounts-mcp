@@ -8,7 +8,9 @@ import { GuestAddress, guestKey, NOT_CREATED } from "./event-write";
 import {
   CHAT_API,
   ConversationId,
+  conversationOf,
   conversationRefused,
+  MessageName,
   readSpace,
   spaceValues,
   type SpaceInfo,
@@ -37,7 +39,7 @@ export const SendChatMessageInput = Schema.Struct({
 type SendArgs = typeof SendChatMessageInput.Type;
 
 const SentMessage = Schema.Struct({
-  name: Schema.String.check(Schema.isPattern(/^spaces\/[A-Za-z0-9_-]+\/messages\/[^/]+$/)),
+  name: MessageName,
   thread: Schema.Struct({ name: Schema.NonEmptyString }),
 });
 export const ChatSent = Schema.Struct({
@@ -54,7 +56,7 @@ const readSent = (response: Response, failure: () => ToolFailure) =>
       Schema.decodeUnknownEffect(SentMessage)(raw).pipe(Effect.mapError(failure)),
     ),
     Effect.map((sent): Sent => ({
-      conversation: sent.name.slice(0, sent.name.indexOf("/messages/")),
+      conversation: conversationOf(sent.name),
       message: sent.name,
       thread: sent.thread.name,
     })),
