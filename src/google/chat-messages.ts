@@ -13,6 +13,7 @@ import {
   conversationOf,
   conversationRefused,
   conversationValues,
+  fullPrecision,
   MessageName,
   readSpace,
   Timestamp,
@@ -186,11 +187,8 @@ const instantOf = (text: string) => {
   const at = googleInstant(`${year}${rest}:${second}${zone}`, "down");
   if (at === null) return null;
   const fraction = fractionDigits.replace(/0+$/, "");
-  const utc = `${new Date(at).toISOString().slice(0, 19)}${fraction ? `.${fraction}` : ""}Z`;
-  return { utc, at, nanos: fraction.padEnd(9, "0") };
+  return `${new Date(at).toISOString().slice(0, 19)}${fraction ? `.${fraction}` : ""}Z`;
 };
-type Instant = NonNullable<ReturnType<typeof instantOf>>;
-const isBefore = (a: Instant, b: Instant) => a.at < b.at || (a.at === b.at && a.nanos < b.nanos);
 
 const senderOf = (raw: string): string | null => {
   const email = raw.toLowerCase();
@@ -237,8 +235,8 @@ const filterOf = (criteria: Criteria) =>
     ...(criteria.words.length ? [criteria.words.map((word) => `"${word}"`).join(" ")] : []),
     ...(criteria.from === undefined ? [] : [`sender.name = "users/${criteria.from}"`]),
     ...(criteria.conversation === undefined ? [] : [`space.name = ${criteria.conversation}`]),
-    ...(criteria.after === undefined ? [] : [`create_time >= "${criteria.after.utc}"`]),
-    ...(criteria.before === undefined ? [] : [`create_time < "${criteria.before.utc}"`]),
+    ...(criteria.after === undefined ? [] : [`create_time >= "${criteria.after}"`]),
+    ...(criteria.before === undefined ? [] : [`create_time < "${criteria.before}"`]),
     ...(criteria.unread ? ["is_unread()"] : []),
     ...(criteria.mentions ? ["annotations.user_mentions.user.name:users/me"] : []),
   ].join(" AND ");
@@ -259,7 +257,7 @@ export const SearchMessagesInput = SearchFields.check(
     if (
       args.after !== undefined &&
       args.before !== undefined &&
-      !isBefore(instantOf(args.after)!, instantOf(args.before)!)
+      fullPrecision(instantOf(args.after)!) >= fullPrecision(instantOf(args.before)!)
     )
       return { path: ["before"], issue: "must be later than after" };
     const account = normalizeEmail(args.account);
@@ -352,8 +350,8 @@ export const searchValues = (send: Send, args: SearchArgs) =>
       ...(criteria.conversation === undefined
         ? []
         : yield* conversationValues(send, criteria.conversation, normalizeEmail(args.account)!)),
-      ...(criteria.after === undefined ? [] : [agent("After", criteria.after.utc)]),
-      ...(criteria.before === undefined ? [] : [agent("Before", criteria.before.utc)]),
+      ...(criteria.after === undefined ? [] : [agent("After", criteria.after)]),
+      ...(criteria.before === undefined ? [] : [agent("Before", criteria.before)]),
       ...(criteria.unread ? [agent("Only unread", "Yes")] : []),
       ...(criteria.mentions ? [agent("Only messages that mention this account", "Yes")] : []),
       agent("Limit", String(criteria.limit)),
