@@ -44,6 +44,19 @@ it("tells a missing thread from a Google page that says more remain", async () =
   expect(log.slice(before).map(routeOf)).toEqual(["GET spaces/AAA/messages"]);
 });
 
+it("rejects a message name with more than one path segment after messages", async () => {
+  const f = await chatTools({ read_conversation: "allow" });
+  chatRoutes({
+    "GET spaces/AAA/messages": () =>
+      Response.json({ messages: [googleMessage("spaces/AAA", "m/extra", "2026-11-22T10:00:00Z")] }),
+  });
+  await expectError(
+    await read(f, { conversation: "spaces/AAA" }),
+    "google_unavailable",
+    /Try again later/,
+  );
+});
+
 it("keeps a last page of exactly 32,000 characters whole and resumes after the last message returned", async () => {
   const f = await chatTools({ read_conversation: "allow" });
   const thread = "spaces/FIT/threads/T";

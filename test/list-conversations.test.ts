@@ -124,6 +124,12 @@ it("names each direct message after the other member and looks up members only w
   ]);
 });
 
+it("rejects a list with an unknown space type", async () => {
+  const f = await chatFixture();
+  chatFake([Response.json({ spaces: [{ ...room(1), spaceType: "SPACE_TYPE_UNSPECIFIED" }] })]);
+  await expectError(await listConversations(f), "google_unavailable", /Try again later/);
+});
+
 it("returns the latest 50 by exact time within five pages and one member read each", async () => {
   const f = await chatFixture();
   const minute = (i: number) => String(i).padStart(2, "0");
