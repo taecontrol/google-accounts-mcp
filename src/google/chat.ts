@@ -183,12 +183,14 @@ export const readSpace = (send: Send, conversation: string) =>
 
 export const MAX_SHOWN_MEMBERS = 10;
 const shown = (text: string) => text.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim();
-const person = (member: { displayName?: string; email?: string }, account: string) => {
-  const name = shown(member.displayName ?? "");
-  const email = normalizeEmail(member.email);
-  if (email === account) return undefined;
+export const personText = (displayName: string | undefined, email?: string | null) => {
+  const name = shown(displayName ?? "");
   if (name && email) return `${name} <${email}>`;
   return email ?? (name || undefined);
+};
+const person = (member: { displayName?: string; email?: string }, account: string) => {
+  const email = normalizeEmail(member.email);
+  return email === account ? undefined : personText(member.displayName, email);
 };
 const others = (send: Send, conversation: string, account: string) =>
   get(send, `${conversation}/members`, MemberList, conversationRefused(conversation)).pipe(

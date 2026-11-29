@@ -11,6 +11,7 @@ import {
   conversationOf,
   conversationRefused,
   MessageName,
+  personText,
   readSpace,
   spaceValues,
   type SpaceInfo,
@@ -87,11 +88,7 @@ const threaded = (space: SpaceInfo) =>
       );
 
 const senderText = (from: ChatMessage["from"]) =>
-  "app" in from
-    ? (from.name ?? from.user)
-    : from.name && from.email
-      ? `${from.name} <${from.email}>`
-      : (from.email ?? from.name ?? from.user);
+  personText(from.name, "app" in from ? undefined : from.email) ?? from.user;
 const threadValues = (send: Send, conversation: string, thread: string) =>
   Effect.gen(function* () {
     const message = yield* threadStart(send, conversation, thread);
