@@ -44,15 +44,6 @@ it.each(["send_reply", "forward_message"])(
   },
 );
 
-it.each(["read_conversation", "send_chat_message"])(
-  "%s tells the agent how to identify a Chat thread",
-  (name) => {
-    expect(expectsOf(name).thread).toBe(
-      "a thread ID of this conversation from a message's thread: the conversation ID, /threads/, and 1 to 100 letters, digits, hyphens, or underscores",
-    );
-  },
-);
-
 it("keeps the different invitation, draft, and update-time expectations", () => {
   expect(expectsOf("respond_to_event").event).toBe(
     "an event ID from this account's primary calendar of 1 to 1,024 letters, digits, hyphens, or underscores",

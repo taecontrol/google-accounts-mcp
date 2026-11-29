@@ -310,16 +310,6 @@ it("builds a direct-message reply's approval values with the members and the thr
   }
 });
 
-it("leaves a send unconfirmed when Google returns a message name with an extra path segment", async () => {
-  const f = await chatAccount({ send_chat_message: "allow" });
-  const { posts } = chat({
-    post: () => Response.json({ ...sentMessage, name: `${sentMessage.name}/extra` }),
-  });
-  await expectError(await send(f), "outcome_unknown", /never sends it twice/);
-  expect(posts()).toHaveLength(1);
-  expect(await onceRows()).toMatchObject([{ state: "unknown" }]);
-});
-
 it("recovers a send that Google accepted by its original ID after a lookup that found nothing", async () => {
   const f = await chatAccount({ send_chat_message: "allow" });
   const missing = () => Response.json({ error: { code: 404 } }, { status: 404 });

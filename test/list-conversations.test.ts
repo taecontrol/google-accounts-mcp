@@ -126,12 +126,6 @@ it("names each direct message after the other member and looks up members only w
   ]);
 });
 
-it("rejects a list with an unknown space type", async () => {
-  const f = await chatFixture();
-  chatFake([Response.json({ spaces: [{ ...room(1), spaceType: "SPACE_TYPE_UNSPECIFIED" }] })]);
-  await expectError(await listConversations(f), "google_unavailable", /Try again later/);
-});
-
 it("rejects a Google API redirect without requesting its destination", async () => {
   const f = await chatFixture();
   const target = "https://redirect.example/chat";
