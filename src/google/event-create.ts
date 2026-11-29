@@ -29,6 +29,7 @@ import {
   type WrittenEvent,
 } from "./event-write";
 import { Repeat, repeatIssue, repeatRule } from "./repeat";
+import { googleRequest } from "./get";
 
 export const CreateEventInput = Schema.Struct({
   account: Schema.String,
@@ -173,11 +174,9 @@ export const settleEvent = (
     if (calendar === undefined || calendar === "primary")
       return yield* Effect.fail(new ToolFailure({ code: "not_found" }));
     const response = yield* read(
-      (token, signal) =>
-        new Request(
-          `${CALENDAR_API}/calendars/${encodeURIComponent(calendar)}/events/${encodeURIComponent(key)}`,
-          { headers: { Authorization: `Bearer ${token}` }, redirect: "manual", signal },
-        ),
+      googleRequest(
+        `${CALENDAR_API}/calendars/${encodeURIComponent(calendar)}/events/${encodeURIComponent(key)}`,
+      ),
     );
     if (response.status === 404 || response.status === 410) return null;
     if (response.status !== 200)

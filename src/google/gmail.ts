@@ -5,7 +5,7 @@ import { isoSeconds } from "../approvals/model";
 import { decodeEntities } from "./html";
 import { Headers, InternalDate, header } from "./message";
 import { shorten } from "./bounds";
-import { getFrom } from "./get";
+import { getFrom, googleRequest, REQUESTS_AT_ONCE } from "./get";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 const unavailable = () => new ToolFailure({ code: "google_unavailable" });
@@ -30,17 +30,10 @@ export const change = <A>(
 ): Effect.Effect<A, ToolFailure> =>
   Effect.gen(function* () {
     const response = yield* send(
-      (token, signal) =>
-        new Request(`${API}/${path}`, {
-          method,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-          },
-          redirect: "manual",
-          signal,
-          body: body === undefined ? undefined : JSON.stringify(body),
-        }),
+      googleRequest(`${API}/${path}`, {
+        method,
+        ...(body === undefined ? {} : { json: body }),
+      }),
     );
     return yield* changed(response, schema, refused);
   });
@@ -55,14 +48,11 @@ export const upload = <A>(
 ): Effect.Effect<A, ToolFailure> =>
   Effect.gen(function* () {
     const response = yield* send(
-      (token, signal) =>
-        new Request(`https://gmail.googleapis.com/upload/gmail/v1/users/me/${path}`, {
-          method: "POST",
-          redirect: "manual",
-          signal,
-          body,
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType },
-        }),
+      googleRequest(`https://gmail.googleapis.com/upload/gmail/v1/users/me/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body,
+      }),
     );
     return yield* changed(response, schema, refused);
   });
@@ -203,7 +193,6 @@ export const messageSummary = (
       date: Number(value.internalDate),
     })),
   );
-export const REQUESTS_AT_ONCE = 5;
 export const searchThreads = (
   send: Send,
   input: { query: string; limit: number; page: string | undefined },

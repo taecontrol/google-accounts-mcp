@@ -5,6 +5,7 @@ import type { Send } from "../mcp/tools";
 import { canonicalZone, instantOf, parseTime, viewTime, zonedIso } from "./calendar-time";
 import { htmlToText } from "./html";
 import { CALENDAR_API } from "./calendar";
+import { googleRequest, readJson } from "./get";
 
 export const MAX_TITLE = 1_000;
 export const MAX_LOCATION = 1_000;
@@ -160,10 +161,7 @@ export const readWrittenEvent = (
   response: Response,
   meet: boolean,
 ): Effect.Effect<WrittenEvent, ToolFailure> =>
-  Effect.tryPromise({ try: (): Promise<unknown> => response.json(), catch: uncertain }).pipe(
-    Effect.flatMap((raw) =>
-      Schema.decodeUnknownEffect(GoogleWrittenEvent)(raw).pipe(Effect.mapError(uncertain)),
-    ),
+  readJson(response, GoogleWrittenEvent, uncertain).pipe(
     Effect.map((event) => {
       const status = event.conferenceData?.createRequest?.status?.statusCode;
       const link =
@@ -202,18 +200,11 @@ export const writeEvent = (
     const query = new URLSearchParams({ ...r.query, sendUpdates: "all" });
     const path = `calendars/${encodeURIComponent(r.calendar)}/events${r.event === undefined ? "" : `/${encodeURIComponent(r.event)}`}`;
     const response = yield* send(
-      (token, signal) =>
-        new Request(`${CALENDAR_API}/${path}?${query}`, {
-          method: r.method,
-          headers: {
-            ...r.headers,
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          ...(r.body === undefined ? {} : { body: JSON.stringify(r.body) }),
-          redirect: "manual",
-          signal,
-        }),
+      googleRequest(`${CALENDAR_API}/${path}?${query}`, {
+        method: r.method,
+        headers: r.headers,
+        json: r.body,
+      }),
     );
     if (!response.ok) {
       if (![...NOT_CREATED, ...(r.refusals ?? [])].includes(response.status))

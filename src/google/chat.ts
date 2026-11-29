@@ -5,8 +5,7 @@ import { normalizeEmail } from "../email";
 import { notFound, ToolFailure, ViewUnavailable } from "../mcp/failures";
 import { googleInstant } from "./availability";
 import { boundedList } from "./bounds";
-import { getFrom } from "./get";
-import { REQUESTS_AT_ONCE } from "./gmail";
+import { getFrom, REQUESTS_AT_ONCE } from "./get";
 
 export const CHAT_API = "https://chat.googleapis.com/v1";
 const get = getFrom(CHAT_API);

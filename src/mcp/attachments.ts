@@ -3,7 +3,8 @@ import { fileText, filesText, viewDate, type ViewValue } from "../approvals/mode
 import { findAttachment, partBytes } from "../google/attachment";
 import { shorten } from "../google/bounds";
 import { MAX_FORWARD_BYTES } from "../google/forward";
-import { GmailId, REQUESTS_AT_ONCE } from "../google/gmail";
+import { REQUESTS_AT_ONCE } from "../google/get";
+import { GmailId } from "../google/gmail";
 import { fileFields, type FilePart } from "../google/mail";
 import { normalizeEmail } from "../email";
 import { parseUploadId } from "../uploads/store";

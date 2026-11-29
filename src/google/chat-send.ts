@@ -23,6 +23,7 @@ import {
   type ChatMessage,
 } from "./chat-messages";
 import { errorText, refusedField } from "./errors";
+import { googleRequest, readJson } from "./get";
 
 export const MAX_CHAT_TEXT = 32_000;
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
@@ -51,10 +52,7 @@ type Sent = typeof ChatSent.Type;
 
 const outcomeUnknown = () => new ToolFailure({ code: "outcome_unknown", unknown: true });
 const readSent = (response: Response, failure: () => ToolFailure) =>
-  Effect.tryPromise({ try: (): Promise<unknown> => response.json(), catch: failure }).pipe(
-    Effect.flatMap((raw) =>
-      Schema.decodeUnknownEffect(SentMessage)(raw).pipe(Effect.mapError(failure)),
-    ),
+  readJson(response, SentMessage, failure).pipe(
     Effect.map((sent): Sent => ({
       conversation: conversationOf(sent.name),
       message: sent.name,
@@ -173,17 +171,13 @@ const postMessage = (sending: Sending, account: string, args: SendArgs, key: str
     });
     const response = yield* creating(
       sending(
-        (token, signal) =>
-          new Request(`${CHAT_API}/${args.conversation}/messages?${query}`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              text: args.text,
-              ...(args.thread === undefined ? {} : { thread: { name: args.thread } }),
-            }),
-            redirect: "manual",
-            signal,
-          }),
+        googleRequest(`${CHAT_API}/${args.conversation}/messages?${query}`, {
+          method: "POST",
+          json: {
+            text: args.text,
+            ...(args.thread === undefined ? {} : { thread: { name: args.thread } }),
+          },
+        }),
       ),
     );
     if (response.ok) return yield* readSent(response, outcomeUnknown);
@@ -217,14 +211,7 @@ export const sendChatMessage = (
   });
 
 export const settleChatMessage = (read: Send, args: SendArgs, key: string) =>
-  read(
-    (token, signal) =>
-      new Request(`${CHAT_API}/${args.conversation}/messages/client-${key}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        redirect: "manual",
-        signal,
-      }),
-  ).pipe(
+  read(googleRequest(`${CHAT_API}/${args.conversation}/messages/client-${key}`)).pipe(
     Effect.flatMap((response) =>
       response.status === 404
         ? Effect.succeed(null)
@@ -251,27 +238,16 @@ const setupUnknown = () => new ToolFailure({ code: "google_unavailable", unknown
 export const openDirectMessage = (sending: Sending, account: string, args: OpenArgs) =>
   Effect.gen(function* () {
     const response = yield* sending(
-      (token, signal) =>
-        new Request(`${CHAT_API}/spaces:setup`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            space: { spaceType: "DIRECT_MESSAGE" },
-            memberships: [{ member: { name: `users/${args.to}`, type: "HUMAN" } }],
-          }),
-          redirect: "manual",
-          signal,
-        }),
+      googleRequest(`${CHAT_API}/spaces:setup`, {
+        method: "POST",
+        json: {
+          space: { spaceType: "DIRECT_MESSAGE" },
+          memberships: [{ member: { name: `users/${args.to}`, type: "HUMAN" } }],
+        },
+      }),
     );
     if (response.ok) {
-      const space = yield* Effect.tryPromise({
-        try: (): Promise<unknown> => response.json(),
-        catch: setupUnknown,
-      }).pipe(
-        Effect.flatMap((raw) =>
-          Schema.decodeUnknownEffect(SetupSpace)(raw).pipe(Effect.mapError(setupUnknown)),
-        ),
-      );
+      const space = yield* readJson(response, SetupSpace, setupUnknown);
       return { account, conversation: space.name };
     }
     if (yield* appMissing(response))

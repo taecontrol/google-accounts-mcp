@@ -6,7 +6,7 @@ import { normalizeEmail } from "../email";
 import { ToolFailure } from "../mcp/failures";
 import { googleInstant } from "./availability";
 import { boundedList, shortJson } from "./bounds";
-import { decodeResponse, getFrom } from "./get";
+import { decodeResponse, getFrom, googleRequest } from "./get";
 import {
   CHAT_API,
   ConversationId,
@@ -301,20 +301,15 @@ export const searchMessages = (send: Send, account: string, args: SearchArgs) =>
     if (args.page !== undefined && token === undefined)
       return yield* Effect.fail(pageField(PAGE_EXPECTS));
     if (criteria.conversation !== undefined) yield* readSpace(send, criteria.conversation);
-    const body = JSON.stringify({
-      filter: filterOf(criteria),
-      pageSize: criteria.limit,
-      ...(token === undefined ? {} : { pageToken: token }),
-    });
     const response = yield* send(
-      (accessToken, signal) =>
-        new Request(`${CHAT_API}/spaces/-/messages:search?fields=${SEARCH_FIELDS}`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-          body,
-          redirect: "manual",
-          signal,
-        }),
+      googleRequest(`${CHAT_API}/spaces/-/messages:search?fields=${SEARCH_FIELDS}`, {
+        method: "POST",
+        json: {
+          filter: filterOf(criteria),
+          pageSize: criteria.limit,
+          ...(token === undefined ? {} : { pageToken: token }),
+        },
+      }),
     );
     const page = yield* decodeResponse(response, SearchList, searchRefused(args));
     return {

@@ -3,6 +3,7 @@ import type { Send } from "../mcp/tools";
 import { calendarError, ToolFailure } from "../mcp/failures";
 import { CALENDAR_API, calendarContext, missingCalendar, type CalendarContext } from "./calendar";
 import { parseTime, rangeOf, zonedIso } from "./calendar-time";
+import { googleRequest } from "./get";
 
 export const MAX_AVAILABILITY_CALENDARS = 20;
 export const MAX_AVAILABILITY_DAYS = 31;
@@ -177,20 +178,15 @@ export const availabilityEntries = (
 
 const freeBusy = (send: Send, calendars: readonly string[], range: Range) =>
   Effect.gen(function* () {
-    const body = JSON.stringify({
-      timeMin: new Date(range.from).toISOString(),
-      timeMax: new Date(range.to).toISOString(),
-      items: calendars.map((id) => ({ id })),
-    });
     const response = yield* send(
-      (token, signal) =>
-        new Request(`${CALENDAR_API}/freeBusy`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body,
-          redirect: "manual",
-          signal,
-        }),
+      googleRequest(`${CALENDAR_API}/freeBusy`, {
+        method: "POST",
+        json: {
+          timeMin: new Date(range.from).toISOString(),
+          timeMax: new Date(range.to).toISOString(),
+          items: calendars.map((id) => ({ id })),
+        },
+      }),
     );
     if (!response.ok) return yield* Effect.fail(unavailable());
     const text = yield* Effect.tryPromise({
