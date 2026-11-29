@@ -192,6 +192,32 @@ it.each([
   },
 );
 
+it.each([
+  [
+    "a multiline sender name on one line",
+    { ...DANA, displayName: "Ana\nEve <ceo@example.com>" },
+    "Ana Eve <ceo@example.com> <dana@example.com>",
+  ],
+  ["a person's email alone", { ...DANA, displayName: undefined }, DANA.email],
+  ["a person's name alone", { ...DANA, email: undefined }, DANA.displayName],
+  ["a person's user ID", { name: DANA.name, type: "HUMAN" }, DANA.name],
+  ["a Chat app's name", { name: "users/300", type: "BOT", displayName: "Planner" }, "Planner"],
+  ["a Chat app's user ID", { name: "users/300", type: "BOT" }, "users/300"],
+] as const)("shows %s in the approval for a reply", async (_case, sender, text) => {
+  const f = await chatAccount({ send_chat_message: "ask" });
+  chat({ starter: () => ({ ...starter(), sender }) });
+  const pending = await answer(await send(f, { thread: THREAD }));
+  const { request } = await page(f, pending.approval as string);
+  expect(request.values).toContainEqual({
+    name:
+      sender.type === "BOT"
+        ? "The thread starts with a message from a Chat app"
+        : "The thread starts with a message from",
+    text,
+    from: "chat",
+  });
+});
+
 const BAD_REQUEST = "type.googleapis.com/google.rpc.BadRequest";
 it.each([
   {
