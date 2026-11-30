@@ -2,14 +2,8 @@ import { Effect, Result, Schema } from "effect";
 import type { Send } from "../mcp/tools";
 import { notFound, ToolFailure } from "../mcp/failures";
 import { viewDate, type ViewNote, type ViewValue } from "../approvals/model";
-import {
-  change,
-  changeEach,
-  listLabels,
-  notFoundOr,
-  REQUESTS_AT_ONCE,
-  threadSummary,
-} from "./gmail";
+import { change, changeEach, listLabels, notFoundOr, threadSummary } from "./gmail";
+import { REQUESTS_AT_ONCE } from "./get";
 
 export const MAX_LABELS = 100;
 export const REFUSED: ReadonlySet<string> = new Set(["TRASH", "SPAM", "SENT", "DRAFT"]);

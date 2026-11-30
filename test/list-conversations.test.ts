@@ -1,4 +1,5 @@
 import "./support/account-checks";
+import { http } from "msw";
 import { expect, it } from "vite-plus/test";
 import { answer } from "./support/approvals";
 import {
@@ -10,6 +11,7 @@ import {
   membersOf,
 } from "./support/chat";
 import { callRows, expectError, PERSONAL } from "./support/permissions";
+import { network } from "./support/network";
 
 type Entry = { conversation: string; last_active?: string };
 const room = (n: number) => ({
@@ -122,6 +124,23 @@ it("names each direct message after the other member and looks up members only w
     "spaces/email",
     "spaces/nameonly",
   ]);
+});
+
+it("rejects a Google API redirect without requesting its destination", async () => {
+  const f = await chatFixture();
+  const target = "https://redirect.example/chat";
+  let followed = 0;
+  network.use(
+    http.get(target, () => {
+      followed++;
+      return Response.json({ spaces: [room(1)] });
+    }),
+  );
+  const log = chatFake([new Response(null, { status: 302, headers: { Location: target } })]);
+  const response = await listConversations(f);
+  expect(log.spaces).toHaveLength(1);
+  expect(followed).toBe(0);
+  await expectError(response, "google_unavailable", /Try again later/);
 });
 
 it("returns the latest 50 by exact time within five pages and one member read each", async () => {

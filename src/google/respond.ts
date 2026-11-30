@@ -7,6 +7,7 @@ import { shortJson, unfold } from "./bounds";
 import { notFound, ToolFailure, ViewUnavailable } from "../mcp/failures";
 import { CALENDAR_API, readCalendarList } from "./calendar";
 import { Attendee, findEvent, wholeSeries } from "./events";
+import { googleRequest } from "./get";
 
 export const EventResponse = Schema.Literals(["accepted", "declined", "tentative"]);
 export const WHOLE_SERIES =
@@ -86,26 +87,19 @@ export const answerInvitation = (
     if (etag === undefined)
       return yield* Effect.fail(new ToolFailure({ code: "google_unavailable" }));
     const response = yield* sending(
-      (token, signal) =>
-        new Request(
-          `${CALENDAR_API}/calendars/${encodeURIComponent(calendar.calendar)}/events/${encodeURIComponent(input.event)}?sendUpdates=all`,
-          {
-            method: "PATCH",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-              "If-Match": etag,
-            },
-            redirect: "manual",
-            signal,
-            body: JSON.stringify({
-              attendeesOmitted: true,
-              attendees: [
-                { email: mine.email, responseStatus: input.response, comment: input.note ?? "" },
-              ],
-            }),
+      googleRequest(
+        `${CALENDAR_API}/calendars/${encodeURIComponent(calendar.calendar)}/events/${encodeURIComponent(input.event)}?sendUpdates=all`,
+        {
+          method: "PATCH",
+          headers: { "If-Match": etag },
+          json: {
+            attendeesOmitted: true,
+            attendees: [
+              { email: mine.email, responseStatus: input.response, comment: input.note ?? "" },
+            ],
           },
-        ),
+        },
+      ),
     );
     if (response.status === 404 || response.status === 410)
       return yield* Effect.fail(notFound("event", input.event));

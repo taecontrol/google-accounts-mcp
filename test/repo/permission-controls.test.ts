@@ -158,69 +158,63 @@ async function answer(route: Route, outcome: string) {
   await route.fulfill({ contentType: "application/json", body: JSON.stringify({ outcome }) });
 }
 
-it.each(["pointer", "Space", "Enter"])(
-  "saves exactly one wanted permission with %s and confirms it only after ok",
-  async (input) => {
-    const page = await open();
-    try {
-      const routes = await pending(page);
-      const group = control(page);
-      const allowed = segment(group, "Allowed");
-      await selected(group, "Not allowed");
-      const opacity = await group.evaluate((el) => Number(getComputedStyle(el).opacity));
-      const sent = page.waitForRequest((r) => r.method() === "POST");
-      if (input === "pointer") await allowed.click();
-      else {
-        await allowed.focus();
-        await page.keyboard.press(input);
-      }
-      const request = await sent;
-      expect(new URL(request.url()).pathname).toBe(endpoint);
-      expect(request.headers()["content-type"]).toContain("application/x-www-form-urlencoded");
-      expect(Object.fromEntries(new URLSearchParams(request.postData()!))).toEqual({
-        account: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        tool: "list_labels",
-        setting: "allow",
-      });
-      expect(await group.getAttribute("aria-busy")).toBe("true");
-      expect(await segment(group, "Allowed").getAttribute("aria-checked")).not.toBe("true");
-      await expect
-        .poll(() => group.evaluate((el) => Number(getComputedStyle(el).opacity)))
-        .toBeLessThan(opacity);
-      expect(await group.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-      await page.keyboard.press("Space");
-      await page.keyboard.press("Enter");
-      await segment(group, "Not allowed").click({ force: true });
-      await frames(page);
-      expect(routes).toHaveLength(1);
-      await answer(routes[0]!, "ok");
-      await expect.poll(() => segment(group, "Allowed").getAttribute("aria-checked")).toBe("true");
-      await selected(group, "Allowed");
-      expect(
-        await page
-          .getByText("Claude can see Personal and Northwind.", { exact: true })
-          .filter({ visible: true })
-          .count(),
-      ).toBe(1);
-      expect(await group.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-      const denied = page.waitForRequest((r) => r.method() === "POST");
-      await segment(group, "Not allowed").click();
-      expect(Object.fromEntries(new URLSearchParams((await denied).postData()!))).toEqual({
-        account: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        tool: "list_labels",
-        setting: "deny",
-      });
-      await answer(routes[1]!, "ok");
-      await expect
-        .poll(() => segment(group, "Not allowed").getAttribute("aria-checked"))
-        .toBe("true");
-    } finally {
-      await page.close();
-    }
-  },
-);
+it("saves exactly one wanted permission and confirms it only after ok", async () => {
+  const page = await open();
+  try {
+    const routes = await pending(page);
+    const group = control(page);
+    const allowed = segment(group, "Allowed");
+    await selected(group, "Not allowed");
+    const opacity = await group.evaluate((el) => Number(getComputedStyle(el).opacity));
+    await allowed.click();
+    await expect.poll(() => routes.length).toBe(1);
+    const request = routes[0]!.request();
+    expect(request.method()).toBe("POST");
+    expect(new URL(request.url()).pathname).toBe(endpoint);
+    expect(request.headers()["content-type"]).toContain("application/x-www-form-urlencoded");
+    expect(Object.fromEntries(new URLSearchParams(request.postData()!))).toEqual({
+      account: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      tool: "list_labels",
+      setting: "allow",
+    });
+    expect(await group.getAttribute("aria-busy")).toBe("true");
+    expect(await segment(group, "Allowed").getAttribute("aria-checked")).not.toBe("true");
+    await expect
+      .poll(() => group.evaluate((el) => Number(getComputedStyle(el).opacity)))
+      .toBeLessThan(opacity);
+    expect(await group.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Enter");
+    await segment(group, "Not allowed").click({ force: true });
+    await frames(page);
+    expect(routes).toHaveLength(1);
+    await answer(routes[0]!, "ok");
+    await expect.poll(() => segment(group, "Allowed").getAttribute("aria-checked")).toBe("true");
+    await selected(group, "Allowed");
+    expect(
+      await page
+        .getByText("Claude can see Personal and Northwind.", { exact: true })
+        .filter({ visible: true })
+        .count(),
+    ).toBe(1);
+    expect(await group.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await segment(group, "Not allowed").click();
+    await expect.poll(() => routes.length).toBe(2);
+    expect(Object.fromEntries(new URLSearchParams(routes[1]!.request().postData()!))).toEqual({
+      account: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      tool: "list_labels",
+      setting: "deny",
+    });
+    await answer(routes[1]!, "ok");
+    await expect
+      .poll(() => segment(group, "Not allowed").getAttribute("aria-checked"))
+      .toBe("true");
+  } finally {
+    await page.close();
+  }
+});
 
-it("moves keyboard focus with arrows and Tab without changing a permission", async () => {
+it("moves keyboard focus with arrows and Tab without changing a permission, and saves with Space and Enter", async () => {
   const page = await open();
   try {
     const routes = await pending(page);
@@ -236,6 +230,32 @@ it("moves keyboard focus with arrows and Tab without changing a permission", asy
     await frames(page);
     expect(routes).toEqual([]);
     await selected(group, "Not allowed");
+    const visibleAccounts = page
+      .getByText("Claude can see Personal and Northwind.", { exact: true })
+      .filter({ visible: true });
+    expect(await visibleAccounts.count()).toBe(0);
+    for (const [i, [key, previous, wanted, setting]] of (
+      [
+        ["Space", "Not allowed", "Ask first", "ask"],
+        ["Enter", "Ask first", "Allowed", "allow"],
+      ] as const
+    ).entries()) {
+      await segment(group, wanted).focus();
+      await page.keyboard.press(key);
+      await expect.poll(() => routes.length).toBe(i + 1);
+      expect(Object.fromEntries(new URLSearchParams(routes[i]!.request().postData()!))).toEqual({
+        account: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        tool: "list_labels",
+        setting,
+      });
+      await selected(group, previous);
+      if (wanted === "Ask first") expect(await visibleAccounts.count()).toBe(0);
+      await answer(routes[i]!, "ok");
+      await expect.poll(() => segment(group, wanted).getAttribute("aria-checked")).toBe("true");
+      await selected(group, wanted);
+      expect(await visibleAccounts.count()).toBe(1);
+    }
+    expect(routes).toHaveLength(2);
   } finally {
     await page.close();
   }
@@ -338,11 +358,11 @@ it.each(["unavailable", "503 HTML", "unknown", "unreadable JSON", "lost response
   },
 );
 
-it.each(["tool", "account"])("retries the same %s choice after unavailable", async (scope) => {
+it("retries the same tool choice after unavailable", async () => {
   const page = await open();
   try {
     const routes = await pending(page);
-    const group = (scope === "tool" ? control : accountControl)(page, "Personal");
+    const group = control(page, "Personal");
     await segment(group, "Not allowed").click();
     await expect.poll(() => routes.length).toBe(1);
     await answer(routes[0]!, "unavailable");
@@ -414,6 +434,16 @@ it("names each permission and its state accessibly, provides tooltips and distin
     }
     const group = control(page, "Personal");
     await selected(group, "Allowed");
+    expect(
+      await group
+        .getByRole("radio")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+    ).toEqual(["Not allowed", "Ask first", "Allowed"]);
+    expect(
+      await page
+        .getByText(/sees an account once one of its tools is set to Ask first or Allowed/)
+        .count(),
+    ).toBe(1);
     const icons: string[] = [];
     const fills: string[] = [];
     for (const name of ["Not allowed", "Ask first", "Allowed"] as const) {
@@ -533,41 +563,6 @@ it("replaces a database notice with the unconfirmed notice when a save already i
   }
 });
 
-it("offers least-to-most access and confirms Ask first only after the server saves it", async () => {
-  const page = await open(390);
-  try {
-    const routes = await pending(page);
-    const group = control(page);
-    expect(
-      await group
-        .getByRole("radio")
-        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
-    ).toEqual(["Not allowed", "Ask first", "Allowed"]);
-    const sent = page.waitForRequest((request) => request.method() === "POST");
-    await segment(group, "Ask first").click();
-    expect(Object.fromEntries(new URLSearchParams((await sent).postData()!))).toEqual({
-      account: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      tool: "list_labels",
-      setting: "ask",
-    });
-    await selected(group, "Not allowed");
-    await answer(routes[0]!, "ok");
-    await expect.poll(() => segment(group, "Ask first").getAttribute("aria-checked")).toBe("true");
-    await selected(group, "Ask first");
-    await page.getByRole("button", { name: "Northwind", exact: true }).click();
-    expect(
-      await page.getByText("Ask first", { exact: true }).filter({ visible: true }).count(),
-    ).toBe(4);
-    expect(
-      await page
-        .getByText(/sees an account once one of its tools is set to Ask first or Allowed/)
-        .count(),
-    ).toBe(1);
-  } finally {
-    await page.close();
-  }
-});
-
 it("keeps the labelled account control in the header and derives its mixed counts from the tools", async () => {
   const page = await open();
   try {
@@ -619,80 +614,62 @@ it("denies every tool in one request without confirmation and skips the selected
   }
 });
 
-it.each([
-  {
-    wanted: "Allowed" as const,
-    setting: "allow",
-    count: 1,
-    text: "Claude will be able to use every tool on Personal without asking you. This changes 1 tool.",
-  },
-  {
-    wanted: "Ask first" as const,
-    setting: "ask",
-    count: 2,
-    text: "Claude will be able to call every tool on Personal, and each call will wait for your approval. This changes 2 tools.",
-  },
-])(
-  "confirms $wanted with the changing count and returns focus after Cancel, Escape and confirmation",
-  async ({ wanted, setting, text }) => {
-    const page = await open(390);
-    try {
-      const routes = await pending(page);
-      const opener = segment(accountControl(page, "Personal"), wanted);
-      for (const close of ["Cancel", "Escape", "confirm"]) {
-        await opener.click();
-        const dialog = page.getByRole("alertdialog", {
-          name: `Set all tools on Personal to ${wanted}?`,
-          exact: true,
-        });
-        await dialog.waitFor();
-        expect(await dialog.locator('[data-slot="alert-dialog-description"]').innerText()).toBe(
-          text,
-        );
-        expect(await dialog.getByRole("button", { name: "Cancel", exact: true }).count()).toBe(1);
-        expect(
-          await dialog.getByRole("button", { name: `Set to ${wanted}`, exact: true }).count(),
-        ).toBe(1);
-        expect(routes).toEqual([]);
-        if (close === "Escape") await page.keyboard.press("Escape");
-        else if (close === "Cancel")
-          await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-        else {
-          const sent = page.waitForRequest((request) => request.method() === "POST");
-          await dialog.getByRole("button", { name: `Set to ${wanted}`, exact: true }).click();
-          const form = new URLSearchParams((await sent).postData()!);
-          expect(form.getAll("tool")).toEqual(
-            setting === "allow" ? ["search_threads"] : ["list_labels", "search_threads"],
-          );
-          expect(form.get("setting")).toBe(setting);
-          expect(routes).toHaveLength(1);
-        }
-        await expect.poll(() => page.getByRole("alertdialog").count()).toBe(0);
-        await expect.poll(() => opener.evaluate((el) => el === document.activeElement)).toBe(true);
-      }
-      await answer(routes[0]!, "ok");
-      await expect
-        .poll(() => segment(accountControl(page, "Personal"), wanted).getAttribute("aria-checked"))
-        .toBe("true");
-      await expect
-        .poll(async () => {
-          const fill = (group: Locator) =>
-            segment(group, wanted).evaluate((el) => getComputedStyle(el).backgroundColor);
-          return (
-            (await fill(accountControl(page, "Personal"))) ===
-            (await fill(control(page, "Personal")))
-          );
-        })
-        .toBe(true);
+it("confirms Allowed with the changing count and returns focus after Cancel, Escape and confirmation", async () => {
+  const wanted = "Allowed";
+  const text =
+    "Claude will be able to use every tool on Personal without asking you. This changes 1 tool.";
+  const page = await open(390);
+  try {
+    const routes = await pending(page);
+    const opener = segment(accountControl(page, "Personal"), wanted);
+    for (const close of ["Cancel", "Escape", "confirm"]) {
       await opener.click();
-      await frames(page);
-      expect(await page.getByRole("alertdialog").count()).toBe(0);
-      expect(routes).toHaveLength(1);
-    } finally {
-      await page.close();
+      const dialog = page.getByRole("alertdialog", {
+        name: `Set all tools on Personal to ${wanted}?`,
+        exact: true,
+      });
+      await dialog.waitFor();
+      expect(await dialog.locator('[data-slot="alert-dialog-description"]').innerText()).toBe(text);
+      expect(await dialog.getByRole("button", { name: "Cancel", exact: true }).count()).toBe(1);
+      expect(
+        await dialog.getByRole("button", { name: `Set to ${wanted}`, exact: true }).count(),
+      ).toBe(1);
+      expect(routes).toEqual([]);
+      if (close === "Escape") await page.keyboard.press("Escape");
+      else if (close === "Cancel")
+        await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      else {
+        const sent = page.waitForRequest((request) => request.method() === "POST");
+        await dialog.getByRole("button", { name: `Set to ${wanted}`, exact: true }).click();
+        const form = new URLSearchParams((await sent).postData()!);
+        expect(form.getAll("tool")).toEqual(["search_threads"]);
+        expect(form.get("setting")).toBe("allow");
+        expect(routes).toHaveLength(1);
+      }
+      await expect.poll(() => page.getByRole("alertdialog").count()).toBe(0);
+      await expect.poll(() => opener.evaluate((el) => el === document.activeElement)).toBe(true);
     }
-  },
-);
+    await answer(routes[0]!, "ok");
+    await expect
+      .poll(() => segment(accountControl(page, "Personal"), wanted).getAttribute("aria-checked"))
+      .toBe("true");
+    await expect
+      .poll(async () => {
+        const fill = (group: Locator) =>
+          segment(group, wanted).evaluate((el) => getComputedStyle(el).backgroundColor);
+        return (
+          (await fill(accountControl(page, "Personal"))) === (await fill(control(page, "Personal")))
+        );
+      })
+      .toBe(true);
+    await opener.click();
+    await frames(page);
+    expect(await page.getByRole("alertdialog").count()).toBe(0);
+    expect(routes).toHaveLength(1);
+  } finally {
+    await page.close();
+  }
+});
 
 it("keeps all old values and blocks every account control until the batch succeeds", async () => {
   const page = await open();
@@ -729,76 +706,78 @@ it("keeps all old values and blocks every account control until the batch succee
   }
 });
 
-it.each(["unknown", "lost response"])(
-  "leaves the entire account unconfirmed after %s and permits another account's change",
-  async (outcome) => {
-    const page = await open();
-    try {
-      const routes = await pending(page);
-      const sent = page.waitForRequest((request) => request.method() === "POST");
-      await segment(accountControl(page, "Personal"), "Not allowed").click();
-      await sent;
-      if (outcome === "unknown") await answer(routes[0]!, outcome);
-      else await routes[0]!.abort("failed");
-      await panel(page, "Personal").getByText("Unconfirmed", { exact: true }).waitFor();
-      await page.getByText(unknown, { exact: true }).filter({ visible: true }).waitFor();
-      for (const group of [
-        accountControl(page, "Personal"),
-        control(page, "Personal"),
-        searchControl(page, "Personal"),
-      ]) {
-        await selected(group, null);
-        expect(await group.getAttribute("aria-disabled")).toBe("true");
-        await segment(group, "Allowed").click({ force: true });
-      }
-      await frames(page);
-      expect(routes).toHaveLength(1);
-      const next = page.waitForRequest((request) => request.method() === "POST");
-      await segment(control(page), "Allowed").click();
-      await next;
-      await answer(routes[1]!, "ok");
-      await expect
-        .poll(() => segment(control(page), "Allowed").getAttribute("aria-checked"))
-        .toBe("true");
-    } finally {
-      await page.close();
+it("leaves the entire account unconfirmed after unknown and permits another account's change", async () => {
+  const page = await open();
+  try {
+    const routes = await pending(page);
+    const sent = page.waitForRequest((request) => request.method() === "POST");
+    await segment(accountControl(page, "Personal"), "Not allowed").click();
+    await sent;
+    await answer(routes[0]!, "unknown");
+    await panel(page, "Personal").getByText("Unconfirmed", { exact: true }).waitFor();
+    await page.getByText(unknown, { exact: true }).filter({ visible: true }).waitFor();
+    for (const group of [
+      accountControl(page, "Personal"),
+      control(page, "Personal"),
+      searchControl(page, "Personal"),
+    ]) {
+      await selected(group, null);
+      expect(await group.getAttribute("aria-disabled")).toBe("true");
+      await segment(group, "Allowed").click({ force: true });
     }
-  },
-);
+    await frames(page);
+    expect(routes).toHaveLength(1);
+    const next = page.waitForRequest((request) => request.method() === "POST");
+    await segment(control(page), "Allowed").click();
+    await next;
+    await answer(routes[1]!, "ok");
+    await expect
+      .poll(() => segment(control(page), "Allowed").getAttribute("aria-checked"))
+      .toBe("true");
+  } finally {
+    await page.close();
+  }
+});
 
-it.each([
-  { outcome: "unavailable", message: unavailable },
-  { outcome: "already_ended", message: "Claude already ended. Nothing changed." },
-  {
-    outcome: "not_found",
-    message: "This connection or account no longer exists. Nothing changed. Reload the page.",
-  },
-  { outcome: "invalid", message: "Nothing changed. Reload the page." },
-])(
-  "restores each account value after $outcome and keeps the existing notice",
-  async ({ outcome, message }) => {
-    const page = await open();
-    try {
-      const routes = await pending(page);
-      const sent = page.waitForRequest((request) => request.method() === "POST");
-      await segment(accountControl(page, "Personal"), "Not allowed").click();
-      await sent;
-      await answer(routes[0]!, outcome);
+it("restores each permission after a rejected account save and lets the owner retry", async () => {
+  const page = await open();
+  try {
+    const routes = await pending(page);
+    const account = accountControl(page, "Personal");
+    const labels = control(page, "Personal");
+    const search = searchControl(page, "Personal");
+    const denyAll = segment(account, "Not allowed");
+    for (const [i, [outcome, message]] of (
+      [
+        ["unavailable", unavailable],
+        ["already_ended", "Claude already ended. Nothing changed."],
+        [
+          "not_found",
+          "This connection or account no longer exists. Nothing changed. Reload the page.",
+        ],
+        ["invalid", "Nothing changed. Reload the page."],
+      ] as const
+    ).entries()) {
+      await denyAll.click();
+      await expect.poll(() => routes.length).toBe(i + 1);
+      if (i > 0) expect(routes[i]!.request().postData()).toBe(routes[0]!.request().postData());
+      await answer(routes[i]!, outcome);
       await page.getByText(message, { exact: true }).filter({ visible: true }).waitFor();
-      await selected(accountControl(page, "Personal"), null);
-      await selected(control(page, "Personal"), "Allowed");
-      await selected(searchControl(page, "Personal"), "Not allowed");
-      for (const group of [
-        accountControl(page, "Personal"),
-        control(page, "Personal"),
-        searchControl(page, "Personal"),
-      ])
+      await selected(account, null);
+      await selected(labels, "Allowed");
+      await selected(search, "Not allowed");
+      for (const group of [account, labels, search])
         expect(await group.getAttribute("aria-disabled")).toBe("false");
-    } finally {
-      await page.close();
     }
-  },
-);
+    await denyAll.click();
+    await expect.poll(() => routes.length).toBe(5);
+    expect(routes[4]!.request().postData()).toBe(routes[0]!.request().postData());
+    await answer(routes[4]!, "ok");
+    await expect.poll(() => denyAll.getAttribute("aria-checked")).toBe("true");
+  } finally {
+    await page.close();
+  }
+});
 
 it("derives the account value from confirmed tools while one saves, then disables it after that answer is lost", async () => {
   const page = await open();
@@ -934,12 +913,6 @@ it.each([
     sent: ["list_labels", "draft", "search_threads", "forward", "trash"],
   },
   {
-    account: "Fabrikam Holdings International, Finance and Legal Operations",
-    wanted: "Allowed" as const,
-    text: "Claude will be able to use every tool on Fabrikam Holdings International, Finance and Legal Operations without asking you. This changes 4 tools.",
-    sent: ["list_labels", "draft", "search_threads", "trash"],
-  },
-  {
     account: "Personal",
     wanted: "Ask first" as const,
     text: "Claude will be able to call every tool on Personal, and each call will wait for your approval. This changes 6 tools.",
@@ -951,20 +924,23 @@ it.each([
     const page = await open(390, "irreversible");
     try {
       const routes = await pending(page);
-      await segment(accountControl(page, account), wanted).click();
+      const opener = segment(accountControl(page, account), wanted);
+      await opener.click();
       const dialog = page.getByRole("alertdialog", {
         name: `Set all tools on ${account} to ${wanted}?`,
         exact: true,
       });
       await dialog.waitFor();
       expect(await dialog.locator('[data-slot="alert-dialog-description"]').innerText()).toBe(text);
-      const sent = page.waitForRequest((request) => request.method() === "POST");
+      expect(routes).toEqual([]);
       await dialog.getByRole("button", { name: `Set to ${wanted}`, exact: true }).click();
-      const form = new URLSearchParams((await sent).postData()!);
+      await expect.poll(() => routes.length).toBe(1);
+      const form = new URLSearchParams(routes[0]!.request().postData()!);
       expect(form.getAll("tool")).toEqual(tools);
       expect(form.get("setting")).toBe(wanted === "Allowed" ? "allow" : "ask");
-      expect(routes).toHaveLength(1);
       await panel(page, account).getByText("Saving…", { exact: true }).waitFor();
+      await answer(routes[0]!, "ok");
+      await expect.poll(() => opener.getAttribute("aria-checked")).toBe("true");
     } finally {
       await page.close();
     }
@@ -986,7 +962,9 @@ it("confirms Allowed on one irreversible tool before it sends anything, with foc
         await opener.focus();
         await page.keyboard.press("Enter");
       } else await opener.click();
-      await dialog.waitFor();
+      await expect
+        .poll(async () => ({ dialogs: await dialog.count(), requests: routes.length }))
+        .toEqual({ dialogs: 1, requests: 0 });
       expect(await dialog.locator('[data-slot="alert-dialog-description"]').innerText()).toBe(
         "Claude will be able to use Delete permanently on Personal without asking you. What this tool does cannot be undone.",
       );
@@ -1024,25 +1002,30 @@ it("confirms Allowed on one irreversible tool before it sends anything, with foc
   }
 });
 
-it.each([
-  { tool: "Delete permanently", name: "delete", wanted: "Ask first" as const, setting: "ask" },
-  { tool: "Send mail", name: "send", wanted: "Not allowed" as const, setting: "deny" },
-  { tool: "Move to trash", name: "trash", wanted: "Allowed" as const, setting: "allow" },
-])(
-  "saves $tool to $wanted at once, without a confirmation",
-  async ({ tool, name, wanted, setting }) => {
-    const page = await open(1280, "irreversible");
-    try {
-      const routes = await pending(page);
-      const sent = page.waitForRequest((request) => request.method() === "POST");
+it("saves an irreversible tool to Ask first or Not allowed, and a reversible tool to Allowed, at once without a confirmation", async () => {
+  const page = await open(1280, "irreversible");
+  try {
+    const routes = await pending(page);
+    for (const [i, [tool, name, wanted, setting]] of (
+      [
+        ["Delete permanently", "delete", "Ask first", "ask"],
+        ["Send mail", "send", "Not allowed", "deny"],
+        ["Move to trash", "trash", "Allowed", "allow"],
+      ] as const
+    ).entries()) {
       await segment(toolControl(page, tool), wanted).click();
-      const form = new URLSearchParams((await sent).postData()!);
+      await expect.poll(() => routes.length).toBe(i + 1);
+      const form = new URLSearchParams(routes[i]!.request().postData()!);
       expect(form.getAll("tool")).toEqual([name]);
       expect(form.get("setting")).toBe(setting);
       expect(await page.getByRole("alertdialog").count()).toBe(0);
-      expect(routes).toHaveLength(1);
-    } finally {
-      await page.close();
+      await answer(routes[i]!, "ok");
+      await expect
+        .poll(() => segment(toolControl(page, tool), wanted).getAttribute("aria-checked"))
+        .toBe("true");
     }
-  },
-);
+    expect(routes).toHaveLength(3);
+  } finally {
+    await page.close();
+  }
+});

@@ -4,7 +4,7 @@ import { calendarError, notFound, ToolFailure } from "../mcp/failures";
 import { normalizeEmail } from "../email";
 import { calendarContext, get, readableCalendar, type Calendar } from "./calendar";
 import { canonicalZone, EventPoint, eventInstant, eventTime, rangeOf } from "./calendar-time";
-import { REQUESTS_AT_ONCE } from "./gmail";
+import { REQUESTS_AT_ONCE } from "./get";
 import { boundedList, shortJson } from "./bounds";
 import { htmlToText } from "./html";
 

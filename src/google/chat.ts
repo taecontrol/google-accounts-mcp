@@ -5,8 +5,7 @@ import { normalizeEmail } from "../email";
 import { notFound, ToolFailure, ViewUnavailable } from "../mcp/failures";
 import { googleInstant } from "./availability";
 import { boundedList } from "./bounds";
-import { getFrom } from "./get";
-import { REQUESTS_AT_ONCE } from "./gmail";
+import { getFrom, REQUESTS_AT_ONCE } from "./get";
 
 export const CHAT_API = "https://chat.googleapis.com/v1";
 const get = getFrom(CHAT_API);
@@ -17,16 +16,22 @@ export const ConversationId = Schema.String.check(
 );
 export const CONVERSATION_EXPECTS =
   "a conversation ID such as spaces/AAAA: spaces/ and 1 to 100 letters, digits, hyphens, or underscores";
+export const MessageName = Schema.String.check(
+  Schema.isPattern(/^spaces\/[A-Za-z0-9_-]+\/messages\/[^/]+$/),
+);
+export const conversationOf = (messageName: string) =>
+  messageName.slice(0, messageName.indexOf("/messages/"));
 export const Timestamp = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/),
   Schema.makeFilter((time) => googleInstant(time, "down") !== null),
 );
+const SpaceType = Schema.Literals(["DIRECT_MESSAGE", "GROUP_CHAT", "SPACE"]);
 const SpaceList = Schema.Struct({
   spaces: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
         name: SpaceName,
-        spaceType: Schema.Literals(["DIRECT_MESSAGE", "GROUP_CHAT", "SPACE"]),
+        spaceType: SpaceType,
         displayName: Schema.optionalKey(Schema.String),
         singleUserBotDm: Schema.optionalKey(Schema.Boolean),
         lastActiveTime: Schema.optionalKey(Timestamp),
@@ -52,7 +57,7 @@ const MemberList = Schema.Struct({
   nextPageToken: Schema.optionalKey(Schema.String),
 });
 const SpaceInfo = Schema.Struct({
-  spaceType: Schema.Literals(["DIRECT_MESSAGE", "GROUP_CHAT", "SPACE"]),
+  spaceType: SpaceType,
   displayName: Schema.optionalKey(Schema.String),
   singleUserBotDm: Schema.optionalKey(Schema.Boolean),
   spaceThreadingState: Schema.optionalKey(Schema.String),
@@ -178,12 +183,14 @@ export const readSpace = (send: Send, conversation: string) =>
 
 export const MAX_SHOWN_MEMBERS = 10;
 const shown = (text: string) => text.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim();
-const person = (member: { displayName?: string; email?: string }, account: string) => {
-  const name = shown(member.displayName ?? "");
-  const email = normalizeEmail(member.email);
-  if (email === account) return undefined;
+export const personText = (displayName: string | undefined, email?: string | null) => {
+  const name = shown(displayName ?? "");
   if (name && email) return `${name} <${email}>`;
   return email ?? (name || undefined);
+};
+const person = (member: { displayName?: string; email?: string }, account: string) => {
+  const email = normalizeEmail(member.email);
+  return email === account ? undefined : personText(member.displayName, email);
 };
 const others = (send: Send, conversation: string, account: string) =>
   get(send, `${conversation}/members`, MemberList, conversationRefused(conversation)).pipe(

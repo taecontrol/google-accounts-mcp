@@ -118,6 +118,7 @@ import {
   SearchMessagesInput,
   searchMessages,
   searchValues,
+  THREAD_EXPECTS,
 } from "../google/chat-messages";
 import {
   ChatSent,
@@ -1733,8 +1734,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
     expects: {
       account: "a string",
       conversation: CONVERSATION_EXPECTS,
-      thread:
-        "a thread ID of this conversation from a message's thread: the conversation ID, /threads/, and 1 to 100 letters, digits, hyphens, or underscores",
+      thread: THREAD_EXPECTS,
       limit: `a whole number from 1 to ${MAX_READ_LIMIT}`,
       page: "the next_page value of an earlier result: a UTC time YYYY-MM-DDTHH:MM:SS with up to nine fractional second digits and Z",
     },
@@ -1817,8 +1817,7 @@ With ask, a call that cannot be shown appears on the owner's page without Approv
       account: "a string",
       conversation: CONVERSATION_EXPECTS,
       text: `a string of 1 to ${MAX_CHAT_TEXT.toLocaleString("en-US")} UTF-8 bytes`,
-      thread:
-        "a thread ID of this conversation from a message's thread: the conversation ID, /threads/, and 1 to 100 letters, digits, hyphens, or underscores",
+      thread: THREAD_EXPECTS,
       duplicate: DUPLICATE_EXPECTS,
     },
     defaults: {},

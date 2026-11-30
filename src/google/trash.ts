@@ -2,7 +2,8 @@ import { Effect, Schema } from "effect";
 import { viewDate, type ViewValue } from "../approvals/model";
 import { ToolFailure } from "../mcp/failures";
 import type { Send } from "../mcp/tools";
-import { change, changeEach, messageSummary, notFoundOr, REQUESTS_AT_ONCE } from "./gmail";
+import { change, changeEach, messageSummary, notFoundOr } from "./gmail";
+import { REQUESTS_AT_ONCE } from "./get";
 
 type Input = { account: string; messages: readonly string[] };
 type Changes<A> = {

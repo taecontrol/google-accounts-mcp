@@ -8,11 +8,17 @@ import { sendValues } from "../src/google/chat-send";
 import { ToolFailure } from "../src/mcp/failures";
 import { TOOLS } from "../src/mcp/tools";
 import { answer, decided, digest, get, page, post } from "./support/approvals";
-import { CHAT_SCOPES, fieldPaths } from "./support/chat";
+import { CHAT_SCOPES, chatRoutes, fieldPaths } from "./support/chat";
 import { onceRows } from "./support/draft";
 import { deferred } from "./support/google";
 import { network } from "./support/network";
-import { expectError, fixture, PERSONAL, toolCall } from "./support/permissions";
+import {
+  expectError,
+  fixture,
+  PERSONAL,
+  toolCall,
+  unconfirmedMessage,
+} from "./support/permissions";
 import { setTool } from "./support/uploads";
 
 const CHAT = "https://chat.googleapis.com/v1";
@@ -101,6 +107,45 @@ const send = (f: Fixture, args: Record<string, unknown> = {}) =>
     ...args,
   });
 
+it("opens a direct message with one setup request and returns its conversation", async () => {
+  const f = await chatAccount({ open_direct_message: "allow" });
+  const log = chatRoutes({ "POST spaces:setup": () => Response.json({ name: DM }) });
+  const to = DANA.email;
+  expect(
+    await answer(await toolCall(f.mcp, "open_direct_message", { account: PERSONAL, to })),
+  ).toEqual({
+    account: PERSONAL,
+    conversation: DM,
+  });
+  expect(log).toEqual([
+    {
+      method: "POST",
+      path: "spaces:setup",
+      params: new URLSearchParams(),
+      body: {
+        space: { spaceType: "DIRECT_MESSAGE" },
+        memberships: [{ member: { name: `users/${to}`, type: "HUMAN" } }],
+      },
+    },
+  ]);
+});
+
+it.each([
+  ["invalid JSON", () => new Response("invalid JSON")],
+  ["an invalid conversation ID", () => Response.json({ name: `${DM}/extra` })],
+] as const)(
+  "leaves a direct message setup unconfirmed when Google returns %s",
+  async (_case, response) => {
+    const f = await chatAccount({ open_direct_message: "allow" });
+    chatRoutes({ "POST spaces:setup": response });
+    await expectError(
+      await toolCall(f.mcp, "open_direct_message", { account: PERSONAL, to: DANA.email }),
+      "google_unavailable",
+      unconfirmedMessage(PERSONAL),
+    );
+  },
+);
+
 it.each([
   { reply: undefined, offered: true },
   { reply: true, offered: false },
@@ -146,6 +191,32 @@ it.each([
     expect(posts()).toEqual([]);
   },
 );
+
+it.each([
+  [
+    "a multiline sender name on one line",
+    { ...DANA, displayName: "Ana\nEve <ceo@example.com>" },
+    "Ana Eve <ceo@example.com> <dana@example.com>",
+  ],
+  ["a person's email alone", { ...DANA, displayName: undefined }, DANA.email],
+  ["a person's name alone", { ...DANA, email: undefined }, DANA.displayName],
+  ["a person's user ID", { name: DANA.name, type: "HUMAN" }, DANA.name],
+  ["a Chat app's name", { name: "users/300", type: "BOT", displayName: "Planner" }, "Planner"],
+  ["a Chat app's user ID", { name: "users/300", type: "BOT" }, "users/300"],
+] as const)("shows %s in the approval for a reply", async (_case, sender, text) => {
+  const f = await chatAccount({ send_chat_message: "ask" });
+  chat({ starter: () => ({ ...starter(), sender }) });
+  const pending = await answer(await send(f, { thread: THREAD }));
+  const { request } = await page(f, pending.approval as string);
+  expect(request.values).toContainEqual({
+    name:
+      sender.type === "BOT"
+        ? "The thread starts with a message from a Chat app"
+        : "The thread starts with a message from",
+    text,
+    from: "chat",
+  });
+});
 
 const BAD_REQUEST = "type.googleapis.com/google.rpc.BadRequest";
 it.each([

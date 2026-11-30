@@ -6,12 +6,15 @@ import { normalizeEmail } from "../email";
 import { ToolFailure } from "../mcp/failures";
 import { googleInstant } from "./availability";
 import { boundedList, shortJson } from "./bounds";
-import { decodeResponse, getFrom } from "./get";
+import { decodeResponse, getFrom, googleRequest } from "./get";
 import {
   CHAT_API,
   ConversationId,
+  conversationOf,
   conversationRefused,
   conversationValues,
+  fullPrecision,
+  MessageName,
   readSpace,
   Timestamp,
 } from "./chat";
@@ -29,7 +32,7 @@ export const MAX_SENDER = 254;
 export const MAX_SEARCH_PAGE = 2_000;
 
 const GoogleMessage = Schema.Struct({
-  name: Schema.String.check(Schema.isPattern(/^spaces\/[A-Za-z0-9_-]+\/messages\/[^/]+$/)),
+  name: MessageName,
   sender: Schema.Struct({
     name: Schema.String,
     type: Schema.optionalKey(Schema.String),
@@ -76,7 +79,7 @@ const chatMessage = (item: typeof GoogleMessage.Type): ChatMessage => {
   const email = normalizeEmail(sender.email);
   return {
     message: item.name,
-    conversation: item.name.slice(0, item.name.indexOf("/messages/")),
+    conversation: conversationOf(item.name),
     thread: item.thread.name,
     ...(item.threadReply ? { thread_reply: true } : {}),
     from:
@@ -91,6 +94,8 @@ const chatMessage = (item: typeof GoogleMessage.Type): ChatMessage => {
 export const ThreadId = Schema.String.check(
   Schema.isPattern(/^spaces\/[A-Za-z0-9_-]{1,100}\/threads\/[A-Za-z0-9_-]{1,100}$/),
 );
+export const THREAD_EXPECTS =
+  "a thread ID of this conversation from a message's thread: the conversation ID, /threads/, and 1 to 100 letters, digits, hyphens, or underscores";
 export const threadIssue = (args: { conversation: string; thread?: string }) =>
   args.thread === undefined || args.thread.startsWith(`${args.conversation}/threads/`)
     ? true
@@ -182,11 +187,8 @@ const instantOf = (text: string) => {
   const at = googleInstant(`${year}${rest}:${second}${zone}`, "down");
   if (at === null) return null;
   const fraction = fractionDigits.replace(/0+$/, "");
-  const utc = `${new Date(at).toISOString().slice(0, 19)}${fraction ? `.${fraction}` : ""}Z`;
-  return { utc, at, nanos: fraction.padEnd(9, "0") };
+  return `${new Date(at).toISOString().slice(0, 19)}${fraction ? `.${fraction}` : ""}Z`;
 };
-type Instant = NonNullable<ReturnType<typeof instantOf>>;
-const isBefore = (a: Instant, b: Instant) => a.at < b.at || (a.at === b.at && a.nanos < b.nanos);
 
 const senderOf = (raw: string): string | null => {
   const email = raw.toLowerCase();
@@ -233,8 +235,8 @@ const filterOf = (criteria: Criteria) =>
     ...(criteria.words.length ? [criteria.words.map((word) => `"${word}"`).join(" ")] : []),
     ...(criteria.from === undefined ? [] : [`sender.name = "users/${criteria.from}"`]),
     ...(criteria.conversation === undefined ? [] : [`space.name = ${criteria.conversation}`]),
-    ...(criteria.after === undefined ? [] : [`create_time >= "${criteria.after.utc}"`]),
-    ...(criteria.before === undefined ? [] : [`create_time < "${criteria.before.utc}"`]),
+    ...(criteria.after === undefined ? [] : [`create_time >= "${criteria.after}"`]),
+    ...(criteria.before === undefined ? [] : [`create_time < "${criteria.before}"`]),
     ...(criteria.unread ? ["is_unread()"] : []),
     ...(criteria.mentions ? ["annotations.user_mentions.user.name:users/me"] : []),
   ].join(" AND ");
@@ -255,7 +257,7 @@ export const SearchMessagesInput = SearchFields.check(
     if (
       args.after !== undefined &&
       args.before !== undefined &&
-      !isBefore(instantOf(args.after)!, instantOf(args.before)!)
+      fullPrecision(instantOf(args.after)!) >= fullPrecision(instantOf(args.before)!)
     )
       return { path: ["before"], issue: "must be later than after" };
     const account = normalizeEmail(args.account);
@@ -299,20 +301,15 @@ export const searchMessages = (send: Send, account: string, args: SearchArgs) =>
     if (args.page !== undefined && token === undefined)
       return yield* Effect.fail(pageField(PAGE_EXPECTS));
     if (criteria.conversation !== undefined) yield* readSpace(send, criteria.conversation);
-    const body = JSON.stringify({
-      filter: filterOf(criteria),
-      pageSize: criteria.limit,
-      ...(token === undefined ? {} : { pageToken: token }),
-    });
     const response = yield* send(
-      (accessToken, signal) =>
-        new Request(`${CHAT_API}/spaces/-/messages:search?fields=${SEARCH_FIELDS}`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-          body,
-          redirect: "manual",
-          signal,
-        }),
+      googleRequest(`${CHAT_API}/spaces/-/messages:search?fields=${SEARCH_FIELDS}`, {
+        method: "POST",
+        json: {
+          filter: filterOf(criteria),
+          pageSize: criteria.limit,
+          ...(token === undefined ? {} : { pageToken: token }),
+        },
+      }),
     );
     const page = yield* decodeResponse(response, SearchList, searchRefused(args));
     return {
@@ -348,8 +345,8 @@ export const searchValues = (send: Send, args: SearchArgs) =>
       ...(criteria.conversation === undefined
         ? []
         : yield* conversationValues(send, criteria.conversation, normalizeEmail(args.account)!)),
-      ...(criteria.after === undefined ? [] : [agent("After", criteria.after.utc)]),
-      ...(criteria.before === undefined ? [] : [agent("Before", criteria.before.utc)]),
+      ...(criteria.after === undefined ? [] : [agent("After", criteria.after)]),
+      ...(criteria.before === undefined ? [] : [agent("Before", criteria.before)]),
       ...(criteria.unread ? [agent("Only unread", "Yes")] : []),
       ...(criteria.mentions ? [agent("Only messages that mention this account", "Yes")] : []),
       agent("Limit", String(criteria.limit)),
