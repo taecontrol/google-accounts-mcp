@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
 import "./support/account-checks";
-import { NOW } from "./support/accounts";
+import { NOW, ownerBrowser, seedAccount } from "./support/accounts";
 import { seedConnection } from "./support/connections";
 import { fixture, permission, problemCases } from "./support/permissions";
 import { textOf } from "./support/worker";
@@ -132,6 +132,30 @@ it.each(problemCases)(
     await permission(f);
   },
 );
+
+it("explains that Chat requires Workspace and offers to reconnect a Workspace account without Chat", async () => {
+  const owner = await ownerBrowser();
+  const connection = await seedConnection();
+  await seedAccount({ name: "Personal" });
+  await seedAccount({
+    name: "Northwind",
+    email: "alex@northwind.example",
+    hd: "northwind.example",
+    created_at: NOW + 1,
+  });
+  const response = await owner.get(`/connections/${connection.id}`);
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  const notices = [...html.matchAll(/<h4\b[^>]*>Chat<\/h4>(<p\b[^>]*>[\s\S]*?<\/p>)/g)].map(
+    (match) => match[1]!,
+  );
+  expect(notices).toHaveLength(2);
+  const [personal, workspace] = notices;
+  expect(textOf(personal!)).toBe("Chat works only with Google Workspace accounts.");
+  expect(personal).not.toContain('href="/accounts"');
+  expect(textOf(workspace!)).toContain("reconnect the account with Chat chosen.");
+  expect(workspace).toContain('href="/accounts"');
+});
 
 it.each(["00000000-0000-4000-8000-000000000000", "not-an-id"])(
   "returns a private 404 for absent connection %s",

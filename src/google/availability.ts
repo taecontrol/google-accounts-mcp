@@ -49,8 +49,8 @@ export const availabilityCalendars = (ctx: CalendarContext, calendars?: readonly
       ? Result.fail(missingCalendar())
       : Result.succeed([ctx.primary.calendar]);
 
-const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i;
-export const googleInstant = (text: string, round: "down" | "up"): number | null => {
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/i;
+const parseGoogleInstant = (text: string) => {
   const match = RFC3339.exec(text);
   if (!match) return null;
   const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
@@ -68,8 +68,13 @@ export const googleInstant = (text: string, round: "down" | "up"): number | null
     if (hours > 23 || minutes > 59) return null;
     offset = (zone[0] === "-" ? -1 : 1) * (hours * 60 + minutes) * 60_000;
   }
-  const fraction = match[7] !== undefined && /[1-9]/.test(match[7]);
-  return date.getTime() - offset + (round === "up" && fraction ? 1000 : 0);
+  return { secondMs: date.getTime() - offset, fraction: match[7] ?? "" };
+};
+export const googleInstant = (text: string, round: "down" | "up"): number | null => {
+  const instant = parseGoogleInstant(text);
+  if (instant === null) return null;
+  const roundUp = round === "up" && /[1-9]/.test(instant.fraction);
+  return instant.secondMs + (roundUp ? 1000 : 0);
 };
 const Instant = Schema.String.check(
   Schema.makeFilter((text) => googleInstant(text, "down") !== null),
@@ -89,10 +94,15 @@ const Errors = Schema.Struct({
 });
 const Busy = Schema.Struct({
   busy: Schema.Array(
-    Schema.Struct({ start: Instant, end: Instant }).check(
-      Schema.makeFilter(
-        (time) => googleInstant(time.end, "up")! > googleInstant(time.start, "down")!,
-      ),
+    Schema.Struct({ start: Schema.String, end: Schema.String }).check(
+      Schema.makeFilter(({ start, end }) => {
+        const from = parseGoogleInstant(start);
+        const to = parseGoogleInstant(end);
+        if (from === null || to === null) return false;
+        if (from.secondMs !== to.secondMs) return from.secondMs < to.secondMs;
+        const precision = Math.max(from.fraction.length, to.fraction.length);
+        return from.fraction.padEnd(precision, "0") < to.fraction.padEnd(precision, "0");
+      }),
     ),
   ),
 });

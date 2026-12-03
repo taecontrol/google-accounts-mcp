@@ -244,8 +244,18 @@ it.each([
     code: "google_unavailable",
   },
   {
+    name: "an inverted busy interval within the same second",
+    entry: { busy: [{ start: "2026-11-20T06:00:00.900Z", end: "2026-11-20T06:00:00.100Z" }] },
+    code: "google_unavailable",
+  },
+  {
     name: "an empty busy interval",
     entry: { busy: [{ start: "2026-11-20T06:00:00Z", end: "2026-11-20T06:00:00Z" }] },
+    code: "google_unavailable",
+  },
+  {
+    name: "an empty fractional busy interval written with different offsets",
+    entry: { busy: [{ start: "2026-11-20T06:00:00.1Z", end: "2026-11-20T15:30:00.100+09:30" }] },
     code: "google_unavailable",
   },
 ])("never reads $name as free", ({ entry, extra, groups, code, message }) => {
@@ -270,14 +280,25 @@ it("widens busy times with fractions of a second to whole seconds instead of shr
   expect(
     mapped(
       body({
-        good: { busy: [{ start: "2026-11-20T06:00:00.100Z", end: "2026-11-20T06:00:00.900Z" }] },
+        good: {
+          busy: [
+            { start: "2026-11-20T06:00:00.100Z", end: "2026-11-20T06:00:00.900Z" },
+            {
+              start: "2026-11-20T08:00:00.100000000000000001Z",
+              end: "2026-11-20T03:00:00.100000000000000002-05:00",
+            },
+          ],
+        },
         bad: { busy: [{ start: "2026-11-20T07:00:00.000Z", end: "2026-11-20T07:30:00.000001Z" }] },
       }),
     ),
   ).toEqual([
     {
       calendar: "good",
-      busy: [{ start: "2026-11-20T01:00:00-05:00", end: "2026-11-20T01:00:01-05:00" }],
+      busy: [
+        { start: "2026-11-20T01:00:00-05:00", end: "2026-11-20T01:00:01-05:00" },
+        { start: "2026-11-20T03:00:00-05:00", end: "2026-11-20T03:00:01-05:00" },
+      ],
     },
     {
       calendar: "bad",
