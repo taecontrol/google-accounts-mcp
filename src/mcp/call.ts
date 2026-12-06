@@ -324,9 +324,9 @@ export async function executeAccount(
   const requests = accountRequests(ctx, allowed, deadline, signal);
   const otherRequests = new Map<string, ReturnType<typeof accountRequests>>();
   try {
+    const guarded: Send = (build) =>
+      requests.send((token, signal) => preparing(build(token, signal)));
     if (!tool.create) {
-      const guarded: Send = (build) =>
-        requests.send((token, signal) => preparing(build(token, signal)));
       const confirm: Confirm = {
         late: guarded,
         check: still.pipe(
@@ -405,9 +405,8 @@ export async function executeAccount(
           ),
         );
     }) as Sending;
-    const late: Send = (build) => requests.send((token, signal) => preparing(build(token, signal)));
     const confirm: Confirm = {
-      late,
+      late: guarded,
       check: Effect.gen(function* () {
         yield* still;
         if (ctx.now() > reserve) return yield* Effect.fail(unavailable());
