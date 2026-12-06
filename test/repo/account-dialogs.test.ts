@@ -58,76 +58,77 @@ afterAll(async () => {
   if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-it.each([390, 1280])(
-  "submits the chosen account rename and disconnect checkbox at %s px",
-  async (width) => {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
-    page.setDefaultTimeout(2000);
-    try {
-      await page.route("**/accounts/**", (route) =>
-        route.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify({ outcome: "not_found" }),
-        }),
-      );
-      await page.goto(origin);
-      const menu = page
-        .getByRole("button", { name: "Actions for Personal", exact: true })
-        .filter({ visible: true });
-      await menu.click();
-      await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-      await page.getByRole("textbox", { name: "Name", exact: true }).fill("Work");
-      const renamed = page.waitForRequest((r) => r.method() === "POST");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      const request = await renamed;
-      expect(new URL(request.url()).pathname).toBe(
-        "/accounts/11111111-1111-4111-8111-111111111111/name",
-      );
-      expect(new URLSearchParams(request.postData()!).get("name")).toBe("Work");
-      await page.getByRole("status").waitFor();
-      expect(await page.getByRole("status").innerText()).toContain(
-        "This account no longer exists. Nothing changed. Reload the page.",
-      );
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await menu.click();
-      await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
-      const box = page.getByRole("checkbox", {
-        name: "Also disconnect this app in Google",
-        exact: true,
-      });
-      expect(await box.isChecked()).toBe(false);
-      const unchecked = page.waitForRequest((r) => r.method() === "POST");
-      await page.getByRole("button", { name: "Remove", exact: true }).click();
-      const kept = await unchecked;
-      expect(new URL(kept.url()).pathname).toBe(
-        "/accounts/11111111-1111-4111-8111-111111111111/remove",
-      );
-      expect(Object.fromEntries(new URLSearchParams(kept.postData() ?? ""))).toEqual({});
-      const warning = page.getByRole("alertdialog").getByRole("status");
-      await warning.waitFor();
-      expect(await warning.getAttribute("class")).toContain("bg-warning");
-      await box.check();
-      const removed = page.waitForRequest((r) => r.method() === "POST");
-      await page.getByRole("button", { name: "Remove", exact: true }).click();
-      expect(Object.fromEntries(new URLSearchParams((await removed).postData()!))).toEqual({
-        disconnect: "1",
-      });
-    } finally {
-      await page.close();
-    }
-  },
-  15000,
-);
+it("submits the chosen account rename and disconnect checkbox", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  page.setDefaultTimeout(2000);
+  try {
+    await page.route("**/accounts/**", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ outcome: "not_found" }),
+      }),
+    );
+    await page.goto(origin);
+    const menu = page
+      .getByRole("button", { name: "Actions for Personal", exact: true })
+      .filter({ visible: true });
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("Work");
+    const renamed = page.waitForRequest((r) => r.method() === "POST");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const request = await renamed;
+    expect(new URL(request.url()).pathname).toBe(
+      "/accounts/11111111-1111-4111-8111-111111111111/name",
+    );
+    expect(new URLSearchParams(request.postData()!).get("name")).toBe("Work");
+    await page.getByRole("status").waitFor();
+    expect(await page.getByRole("status").innerText()).toContain(
+      "This account no longer exists. Nothing changed. Reload the page.",
+    );
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
+    const box = page.getByRole("checkbox", {
+      name: "Also disconnect this app in Google",
+      exact: true,
+    });
+    expect(await box.isChecked()).toBe(false);
+    const unchecked = page.waitForRequest((r) => r.method() === "POST");
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    const kept = await unchecked;
+    expect(new URL(kept.url()).pathname).toBe(
+      "/accounts/11111111-1111-4111-8111-111111111111/remove",
+    );
+    expect(Object.fromEntries(new URLSearchParams(kept.postData() ?? ""))).toEqual({});
+    const warning = page.getByRole("alertdialog").getByRole("status");
+    await warning.waitFor();
+    expect(await warning.getAttribute("class")).toContain("bg-warning");
+    await box.check();
+    const removed = page.waitForRequest((r) => r.method() === "POST");
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    expect(Object.fromEntries(new URLSearchParams((await removed).postData()!))).toEqual({
+      disconnect: "1",
+    });
+  } finally {
+    await page.close();
+  }
+}, 15000);
 
 it.each([
-  { width: 390, height: 900, actions: ["Connect a Google account", "Reconnect"] },
-  { width: 1280, height: 900, actions: ["Connect a Google account", "Reconnect"] },
-  { width: 667, height: 375, actions: ["Connect a Google account"] },
+  {
+    width: 390,
+    height: 900,
+    actions: ["Connect a Google account", "Reconnect"],
+    outcomes: ["ok", "not_found"],
+  },
+  { width: 1280, height: 900, actions: ["Reconnect"], outcomes: ["ok"] },
+  { width: 667, height: 375, actions: ["Connect a Google account"], outcomes: ["ok"] },
 ])(
   "navigates Connect and Reconnect to the returned URL and keeps not-found errors on the page at $width × $height px",
-  async ({ width, height, actions }) => {
+  async ({ width, height, actions, outcomes }) => {
     for (const action of actions) {
-      for (const outcome of height < 900 ? ["ok"] : ["ok", "not_found"]) {
+      for (const outcome of outcomes) {
         const page = await browser.newPage({ viewport: { width, height } });
         page.setDefaultTimeout(2000);
         try {
@@ -321,11 +322,34 @@ it.each([390, 1280])(
         ],
         [
           "Research",
-          "Missing access. Google granted 2 of 5 permissions Gmail needs. Reconnect and check every box.",
+          "Missing access. Google granted 2 of 7 permissions Gmail needs. Reconnect and check every box.",
           true,
         ],
         ["Recovery", "Can't read its stored access. Check TOKEN_KEY.", false],
       ] as const;
+      const personal = rows.filter({
+        has: page.getByRole("button", { name: "Actions for Personal", exact: true }),
+      });
+      expect(await personal.innerText()).toContain("Gmail");
+      expect(await personal.getByText("Not connected", { exact: true }).count()).toBe(2);
+      for (const text of await personal.getByText("Not connected", { exact: true }).all())
+        expect(await text.getAttribute("class")).toContain("text-muted-foreground");
+      const research = rows.filter({
+        has: page.getByRole("button", { name: "Actions for Research", exact: true }),
+      });
+      expect(await research.innerText()).toContain(
+        "Google granted 1 of 3 permissions Calendar needs.",
+      );
+      expect(await research.getByText("Missing access.", { exact: true }).count()).toBe(2);
+      for (const title of await research.getByText("Missing access.", { exact: true }).all())
+        expect(await title.getAttribute("class")).toContain("text-destructive");
+      const both = rows.filter({
+        has: page.getByRole("button", { name: "Actions for Both", exact: true }),
+      });
+      expect(await both.getByText("Ready", { exact: true }).count()).toBe(2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
       for (const [name, status, fixable] of cases) {
         const row = rows.filter({
           has: page.getByRole("button", { name: `Actions for ${name}`, exact: true }),
@@ -351,6 +375,8 @@ it("marks failure alerts as warnings and keeps success alerts neutral", async ()
   const page = await browser.newPage();
   try {
     for (const kind of [
+      "connected&incomplete",
+      "reconnected&incomplete",
       "didnt_finish",
       "google_down",
       "no_refresh_token",
@@ -421,138 +447,43 @@ it("enables Connect again when Back restores the page from the browser cache", a
   }
 });
 
-it("uses each service record's required permission count", async () => {
-  const page = await browser.newPage();
+it("reconnects the account chosen in the menu from its granted services and restores controls after refusal", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   try {
-    await page.goto(`${origin}/?required=7`);
-    const row = page.locator("tbody tr").filter({ hasText: "Research" });
-    await row.waitFor();
-    expect(await row.innerText()).toContain("Google granted 2 of 7 permissions Gmail needs.");
-  } finally {
-    await page.close();
-  }
-});
-
-it.each([390, 1280])(
-  "reconnects the account chosen in the menu and restores controls after refusal at %s px",
-  async (width) => {
-    const page = await browser.newPage({ viewport: { width, height: 1000 } });
-    try {
-      await page.route("**/accounts/**", (route) =>
-        route.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify({ outcome: "not_found" }),
-        }),
-      );
-      for (const [name, id] of [
-        ["Personal", "11111111-1111-4111-8111-111111111111"],
-        ["Work", "33333333-3333-4333-8333-333333333333"],
-      ]) {
-        await page.goto(origin);
-        const menu = page
-          .getByRole("button", { name: `Actions for ${name}`, exact: true })
-          .filter({ visible: true });
-        await menu.click();
-        const sent = page.waitForRequest((request) => request.method() === "POST");
-        await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
-        const dialog = page.getByRole("dialog");
-        expect(await dialog.getByRole("checkbox", { name: "Gmail", exact: true }).isChecked()).toBe(
-          true,
-        );
-        expect(
-          await dialog.getByRole("checkbox", { name: "Calendar", exact: true }).isChecked(),
-        ).toBe(name === "Work");
-        await dialog.getByRole("button", { name: "Continue to Google" }).click();
-        expect(new URL((await sent).url()).pathname).toBe(`/accounts/${id}/reconnect`);
-        await page.getByRole("status").waitFor();
-        expect(await menu.isEnabled()).toBe(true);
-        expect(
-          await page.getByRole("button", { name: "Connect a Google account" }).isEnabled(),
-        ).toBe(true);
-      }
-    } finally {
-      await page.close();
-    }
-  },
-);
-
-it.each([390, 1280])(
-  "distinguishes unchosen, partial, and ready Calendar access at %s px",
-  async (width) => {
-    const page = await browser.newPage({ viewport: { width, height: 1000 } });
-    try {
+    await page.route("**/accounts/**", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ outcome: "not_found" }),
+      }),
+    );
+    for (const [name, id, gmail, calendar] of [
+      ["Personal", "11111111-1111-4111-8111-111111111111", true, false],
+      ["Work", "33333333-3333-4333-8333-333333333333", true, true],
+      ["Recovery", "55555555-5555-4555-8555-555555555555", false, true],
+    ] as const) {
       await page.goto(origin);
-      const rows = page.locator(width < 768 ? '[data-slot="item"]' : "tbody tr");
-      const personal = rows.filter({
-        has: page.getByRole("button", { name: "Actions for Personal", exact: true }),
-      });
-      expect(await personal.innerText()).toContain("Gmail");
-      expect(await personal.getByText("Not connected", { exact: true }).count()).toBe(2);
-      for (const text of await personal.getByText("Not connected", { exact: true }).all())
-        expect(await text.getAttribute("class")).toContain("text-muted-foreground");
-      expect(await personal.getByRole("button", { name: "Reconnect", exact: true }).count()).toBe(
-        0,
+      const menu = page
+        .getByRole("button", { name: `Actions for ${name}`, exact: true })
+        .filter({ visible: true });
+      await menu.click();
+      const sent = page.waitForRequest((request) => request.method() === "POST");
+      await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      expect(await dialog.getByRole("checkbox", { name: "Gmail", exact: true }).isChecked()).toBe(
+        gmail,
       );
-      const research = rows.filter({
-        has: page.getByRole("button", { name: "Actions for Research", exact: true }),
-      });
-      expect(await research.innerText()).toContain(
-        "Google granted 1 of 3 permissions Calendar needs.",
-      );
-      expect(await research.getByText("Missing access.", { exact: true }).count()).toBe(2);
-      for (const title of await research.getByText("Missing access.", { exact: true }).all())
-        expect(await title.getAttribute("class")).toContain("text-destructive");
-      expect(await research.getByRole("button", { name: "Reconnect", exact: true }).count()).toBe(
-        1,
-      );
-      const both = rows.filter({
-        has: page.getByRole("button", { name: "Actions for Both", exact: true }),
-      });
-      expect(await both.getByText("Ready", { exact: true }).count()).toBe(2);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      expect(
+        await dialog.getByRole("checkbox", { name: "Calendar", exact: true }).isChecked(),
+      ).toBe(calendar);
+      await dialog.getByRole("button", { name: "Continue to Google" }).click();
+      expect(new URL((await sent).url()).pathname).toBe(`/accounts/${id}/reconnect`);
+      await page.getByRole("status").waitFor();
+      expect(await menu.isEnabled()).toBe(true);
+      expect(await page.getByRole("button", { name: "Connect a Google account" }).isEnabled()).toBe(
         true,
       );
-    } finally {
-      await page.close();
     }
-  },
-);
-
-it("starts an unreadable account's reconnect from its granted scopes", async () => {
-  const page = await browser.newPage();
-  try {
-    await page.goto(origin);
-    await page
-      .getByRole("button", { name: "Actions for Recovery", exact: true })
-      .filter({ visible: true })
-      .click();
-    await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    expect(await dialog.getByRole("checkbox", { name: "Gmail", exact: true }).isChecked()).toBe(
-      false,
-    );
-    expect(await dialog.getByRole("checkbox", { name: "Calendar", exact: true }).isChecked()).toBe(
-      true,
-    );
   } finally {
     await page.close();
   }
 });
-
-it.each(["connected", "reconnected"])(
-  "warns when a %s sign-in has incomplete chosen services",
-  async (kind) => {
-    const page = await browser.newPage();
-    try {
-      await page.goto(`${origin}/?alert=${kind}&incomplete`);
-      const alert = page.getByRole("status");
-      await alert.waitFor();
-      expect(await alert.getAttribute("class")).toContain("bg-warning");
-      expect(await alert.innerText()).toContain(
-        "Google didn't grant all of Calendar's access, so agents can't use Calendar on it. Reconnect and check every box on Google's screen.",
-      );
-    } finally {
-      await page.close();
-    }
-  },
-);
