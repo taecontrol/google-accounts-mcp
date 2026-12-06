@@ -1,6 +1,7 @@
 import { ConsentPage } from "./consent";
 import { ClientRefusedPage } from "./client-refused";
 import { ConsentExpiredPage } from "./consent-expired";
+import { ReturnToClientPage } from "./return-to-client";
 import { renderToString } from "react-dom/server";
 import { isHydratedPage, PRODUCT, type Page } from "./page";
 import { hydratedElement } from "./registry";
@@ -27,6 +28,8 @@ function pageElement(page: Page) {
       return <ClientRefusedPage />;
     case "ConsentExpired":
       return <ConsentExpiredPage />;
+    case "ReturnToClient":
+      return <ReturnToClientPage {...page} />;
     case "AccessRefused":
       return <AccessRefusedPage />;
     case "AccessUnavailable":
@@ -51,10 +54,7 @@ function jsonForScript(value: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-export function renderPage(
-  page: Page,
-  init?: ResponseInit & { formAction?: ReadonlyArray<string> },
-): Response {
+export function renderPage(page: Page, init?: ResponseInit): Response {
   const hydrate = isHydratedPage(page);
   const body = renderToString(pageElement(page));
   const html = renderToString(
@@ -80,13 +80,7 @@ export function renderPage(
   );
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
-  headers.set(
-    "Content-Security-Policy",
-    CSP.replace(
-      "form-action 'self'",
-      `form-action 'self'${init?.formAction?.map((origin) => ` ${origin}`).join("") ?? ""}`,
-    ),
-  );
+  headers.set("Content-Security-Policy", CSP);
   headers.set("Referrer-Policy", "same-origin");
   headers.set("Cache-Control", "no-store");
   return new Response(`<!doctype html>${html}`, { ...init, headers });

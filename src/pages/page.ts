@@ -58,6 +58,7 @@ export type Page =
     }
   | { readonly _tag: "ClientRefused" }
   | { readonly _tag: "ConsentExpired" }
+  | { readonly _tag: "ReturnToClient"; readonly target: string }
   | { readonly _tag: "AccessRefused"; readonly host: string }
   | { readonly _tag: "AccessUnavailable" }
   | { readonly _tag: "NotOwner"; readonly host: string; readonly address: string }

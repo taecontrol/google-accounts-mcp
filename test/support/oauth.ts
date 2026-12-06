@@ -99,6 +99,18 @@ export const oauth = {
   },
 };
 
+export async function returnTarget(response: Response): Promise<URL> {
+  expect(response.status, "consent must answer with the page that returns to the client").toBe(200);
+  expect(response.headers.get("Location")).toBeNull();
+  const refresh = /^0; url=(.+)$/.exec(response.headers.get("Refresh") ?? "");
+  expect(refresh, "the return page must navigate by itself").not.toBeNull();
+  const links = [...(await response.text()).matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) =>
+    m[1]!.replaceAll("&amp;", "&"),
+  );
+  expect(links, "the return page must offer one link to the same target").toEqual([refresh![1]]);
+  return new URL(refresh![1]!);
+}
+
 export interface Tokens {
   access_token: string;
   refresh_token: string;
@@ -163,8 +175,7 @@ export class McpClient {
 
   async approve(name?: string) {
     const response = await this.consent(name);
-    expect(response.status, "owner approval must redirect to the client").toBe(302);
-    const target = new URL(response.headers.get("Location")!);
+    const target = await returnTarget(response.clone());
     expect(`${target.origin}${target.pathname}`).toBe(this.callback);
     expect(target.searchParams.get("state")).toBe(this.state);
     expect(target.searchParams.get("iss")).toBe(this.origin);

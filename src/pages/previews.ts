@@ -1277,6 +1277,10 @@ export const previews: Readonly<Record<string, Page>> = {
     frame: { host, ownerEmail: "owner@example.com", current: "accounts" },
   },
   "consent-expired": { _tag: "ConsentExpired" },
+  "return-to-client": {
+    _tag: "ReturnToClient",
+    target: "https://www.cursor.com/agents/mcp/oauth/callback?code=preview&state=preview",
+  },
   connections: {
     _tag: "Connections",
     connections,
