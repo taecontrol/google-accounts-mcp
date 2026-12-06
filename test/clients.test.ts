@@ -81,7 +81,12 @@ describe("client checks before outbound requests", () => {
       ] as const
     ).map(([client, callback]) => ({ client, label: client.label, callback })),
   )("opens consent for $label at $callback", async ({ client, callback }) => {
-    const { html } = await new McpClient(client, ORIGIN, callback).authorize();
+    const { response, html } = await new McpClient(client, ORIGIN, callback).authorize();
+    expect(response.headers.get("Content-Security-Policy")).toContain(
+      callback.startsWith("https://www.cursor.com/")
+        ? "form-action 'self' https://www.cursor.com https://cursor.com;"
+        : `form-action 'self' ${new URL(callback).origin};`,
+    );
     const text = textOf(html);
     expect(text).toContain(`${client.label} wants to connect to accounts-mcp.example.com`);
     if (new URL(callback).protocol === "http:") {

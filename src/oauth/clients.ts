@@ -35,6 +35,9 @@ const clients: Readonly<Record<string, { app: App; callbacks: readonly string[] 
     ],
   },
 };
+const redirectedOrigins: Readonly<Record<string, string>> = {
+  "https://www.cursor.com": "https://cursor.com",
+};
 function clientFor(id: string) {
   return Object.hasOwn(clients, id) ? clients[id]! : null;
 }
@@ -42,6 +45,7 @@ export interface AcceptedClient {
   readonly app: App;
   readonly label: (typeof APP_LABELS)[App];
   readonly callback: URL;
+  readonly formAction: readonly string[];
   readonly local: boolean;
 }
 export const appForClientId = (id: string): App | null => clientFor(id)?.app ?? null;
@@ -57,6 +61,9 @@ export function acceptAuthorize(clientId: string, redirectUri: string): Accepted
     app: client.app,
     label: APP_LABELS[client.app],
     callback,
+    formAction: Object.hasOwn(redirectedOrigins, callback.origin)
+      ? [callback.origin, redirectedOrigins[callback.origin]!]
+      : [callback.origin],
     local: callback.hostname === "localhost" || callback.hostname === "127.0.0.1",
   };
 }

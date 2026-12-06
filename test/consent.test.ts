@@ -480,14 +480,16 @@ describe("owner consent", () => {
   });
 
   it.each(clients)(
-    "allows only $label callback origin in consent CSP and cancels without a grant",
+    "allows only $label callback origins in consent CSP and cancels without a grant",
     async (client) => {
       const mcp = new McpClient(client);
       const { response, html } = await mcp.authorize();
       const csp = response.headers.get("Content-Security-Policy")!;
-      expect(csp.split(";").map((s) => s.trim())).toContain(
-        `form-action 'self' ${new URL(client.callback).origin}`,
-      );
+      const formAction =
+        client.app === "cursor"
+          ? "form-action 'self' https://www.cursor.com https://cursor.com"
+          : `form-action 'self' ${new URL(client.callback).origin}`;
+      expect(csp.split(";").map((s) => s.trim())).toContain(formAction);
       expect(csp.split(";").map((s) => s.trim())).toContain("frame-ancestors 'none'");
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect(response.headers.getSetCookie().join(";")).toMatch(
@@ -509,7 +511,7 @@ describe("owner consent", () => {
       expect((await kvDump()).filter((e) => e.name.startsWith("grant:"))).toEqual([]);
       const normal = await mcp.browser.get("/accounts");
       expect(normal.headers.get("Content-Security-Policy")).toBe(
-        csp.replace(`form-action 'self' ${new URL(client.callback).origin}`, "form-action 'self'"),
+        csp.replace(formAction, "form-action 'self'"),
       );
     },
   );

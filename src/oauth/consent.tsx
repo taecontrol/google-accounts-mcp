@@ -39,7 +39,7 @@ consentRoutes.get(
           handle: consent.handle,
           generation: c.get("owner").generation,
         },
-        { headers: consent.headers, formAction: [client.callback.origin] },
+        { headers: consent.headers, formAction: client.formAction },
       );
     } catch (error) {
       if (error instanceof CimdFetchError)
