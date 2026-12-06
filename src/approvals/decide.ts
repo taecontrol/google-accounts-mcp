@@ -6,6 +6,7 @@ import { WithFile } from "../mcp/file";
 import { WriteUncertain } from "../db";
 import {
   accountRequests,
+  callAccounts,
   sourceRead,
   preparation,
   SEND_RESERVE,
@@ -250,10 +251,7 @@ export const decide = (
           const all = await decodeUses(approval, decision.credentials, deps.config);
           const allowed = all[0];
           if (!allowed) throw new WriteUncertain();
-          const accounts = {
-            own: allowed,
-            others: new Map(all.slice(1).map((value) => [value.credential.email, value])),
-          };
+          const accounts = callAccounts(allowed, all.slice(1));
           const executed = await executeAccount(
             call,
             view.tool,

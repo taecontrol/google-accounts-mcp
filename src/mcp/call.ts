@@ -236,6 +236,10 @@ async function settleRepeat(
   return { ...repeat, checked: "failed" };
 }
 export type Accounts = { own: Allowed; others: ReadonlyMap<string, Allowed> };
+export const callAccounts = (own: Allowed, others: readonly Allowed[]): Accounts => ({
+  own,
+  others: new Map(others.map((value) => [value.credential.email, value])),
+});
 export const sourceRead =
   (send: Send): Send =>
   (build) =>
@@ -669,10 +673,7 @@ export async function runCall(
             });
         }
         const allowed = checked[0]!;
-        const accounts: Accounts = {
-          own: allowed,
-          others: new Map(checked.slice(1).map((value) => [value.credential.email, value])),
-        };
+        const accounts = callAccounts(allowed, checked.slice(1));
         if (ask) {
           const approval = crypto.randomUUID() as ApprovalId;
           const ids = (tool.uploads?.(decoded.value) ?? []).map((id) => parseUploadId(id)!);
