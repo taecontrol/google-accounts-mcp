@@ -10,6 +10,12 @@ import { acceptAuthorize } from "./clients";
 export const consentRoutes = new Hono<PageEnv>();
 const expired = () => renderPage({ _tag: "ConsentExpired" }, { status: 400 });
 const refused = () => renderPage({ _tag: "ClientRefused" }, { status: 400 });
+const returnToClient = (target: string, cookies: Headers) => {
+  const headers = new Headers(cookies);
+  headers.delete("Location");
+  headers.set("Refresh", `0; url=${target}`);
+  return renderPage({ _tag: "ReturnToClient", target }, { headers });
+};
 consentRoutes.get(
   "/authorize",
   async (c, next) => {
@@ -39,7 +45,7 @@ consentRoutes.get(
           handle: consent.handle,
           generation: c.get("owner").generation,
         },
-        { headers: consent.headers, formAction: client.formAction },
+        { headers: consent.headers },
       );
     } catch (error) {
       if (error instanceof CimdFetchError)
@@ -65,7 +71,7 @@ consentRoutes.post("/authorize", ownerOnly, async (c) => {
   try {
     if (deny) {
       const denied = await helper.denyConsent(c.req.raw, handle);
-      return new Response(null, { status: 302, headers: denied.headers });
+      return returnToClient(denied.headers.get("Location")!, denied.headers);
     }
     const approved = await helper.approveConsent(c.req.raw, handle);
     const client = acceptAuthorize(approved.request.clientId, approved.request.redirectUri);
@@ -86,9 +92,7 @@ consentRoutes.post("/authorize", ownerOnly, async (c) => {
       props,
       revokeExistingGrants: false,
     });
-    const headers = new Headers(approved.headers);
-    headers.set("Location", redirectTo);
-    return new Response(null, { status: 302, headers });
+    return returnToClient(redirectTo, approved.headers);
   } catch (error) {
     if (error instanceof CimdFetchError && clientHost)
       return c.text(

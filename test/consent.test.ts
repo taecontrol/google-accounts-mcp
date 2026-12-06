@@ -18,6 +18,7 @@ import {
   McpClient,
   oauth,
   rpcResult,
+  returnTarget,
 } from "./support/oauth";
 import { HOST, OWNER_EMAIL, testEnv, textOf } from "./support/worker";
 
@@ -288,8 +289,7 @@ describe("owner consent", () => {
       if (source === "query")
         mcp.form = { ...mcp.form!, action: `/authorize?${new URLSearchParams(forged)}` };
       const response = await mcp.consent("Work laptop", source === "form" ? forged : {});
-      expect(response.status).toBe(302);
-      const callback = new URL(response.headers.get("Location")!);
+      const callback = await returnTarget(response);
       expect(`${callback.origin}${callback.pathname}`).toBe(codeClient.callback);
       mcp.code = callback.searchParams.get("code")!;
       await mcp.keepTokens(await mcp.exchange());
@@ -480,16 +480,12 @@ describe("owner consent", () => {
   });
 
   it.each(clients)(
-    "allows only $label callback origins in consent CSP and cancels without a grant",
+    "limits $label consent forms to this server and cancels without a grant",
     async (client) => {
       const mcp = new McpClient(client);
       const { response, html } = await mcp.authorize();
       const csp = response.headers.get("Content-Security-Policy")!;
-      const formAction =
-        client.app === "cursor"
-          ? "form-action 'self' https://www.cursor.com https://cursor.com"
-          : `form-action 'self' ${new URL(client.callback).origin}`;
-      expect(csp.split(";").map((s) => s.trim())).toContain(formAction);
+      expect(csp.split(";").map((s) => s.trim())).toContain("form-action 'self'");
       expect(csp.split(";").map((s) => s.trim())).toContain("frame-ancestors 'none'");
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect(response.headers.getSetCookie().join(";")).toMatch(
@@ -501,8 +497,7 @@ describe("owner consent", () => {
           `Continue only if you just clicked Connect in ${client.label} yourself. If someone sent you this link, close this page.`,
         );
       const cancelled = await mcp.consent(undefined, { decision: "deny" });
-      expect(cancelled.status).toBe(302);
-      const target = new URL(cancelled.headers.get("Location")!);
+      const target = await returnTarget(cancelled);
       expect(`${target.origin}${target.pathname}`).toBe(client.callback);
       expect(target.searchParams.get("error")).toBe("access_denied");
       expect(target.searchParams.get("state")).toBe(mcp.state);
@@ -510,9 +505,7 @@ describe("owner consent", () => {
       expect(await rows()).toEqual([]);
       expect((await kvDump()).filter((e) => e.name.startsWith("grant:"))).toEqual([]);
       const normal = await mcp.browser.get("/accounts");
-      expect(normal.headers.get("Content-Security-Policy")).toBe(
-        csp.replace(formAction, "form-action 'self'"),
-      );
+      expect(normal.headers.get("Content-Security-Policy")).toBe(csp);
     },
   );
 });
