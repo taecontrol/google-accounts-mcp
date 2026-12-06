@@ -9,7 +9,8 @@ export function ClientRefusedPage() {
             <h1>This app can't connect</h1>
           </CardTitle>
           <CardDescription>
-            Only Claude, Claude Code, and ChatGPT can connect to this server. Nothing changed.
+            Only Claude, Claude Code, ChatGPT, Cursor, and Grok can connect to this server. Nothing
+            changed.
           </CardDescription>
         </CardHeader>
       </Card>

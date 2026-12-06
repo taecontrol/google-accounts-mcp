@@ -51,7 +51,7 @@ const ApprovalRow = Schema.Struct({
   arguments: Schema.NullOr(Schema.String),
   result: Schema.NullOr(Schema.String),
   connection_name: Schema.String,
-  app: Schema.Literals(["claude-code", "claude-hosted", "chatgpt"]),
+  app: Schema.Literals(["claude-code", "claude-hosted", "chatgpt", "cursor", "grok"]),
   accounts: Schema.String,
 });
 const Uses = Schema.Array(Schema.Struct({ account: Schema.String, tool: Schema.String }));

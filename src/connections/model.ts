@@ -4,11 +4,13 @@ import { Schema } from "effect";
 
 export type ConnectionId = string & { readonly __connectionId: unique symbol };
 import { parseName, type Name } from "../names";
-export type App = "claude-hosted" | "claude-code" | "chatgpt";
+export type App = "claude-hosted" | "claude-code" | "chatgpt" | "cursor" | "grok";
 export const APP_LABELS = {
   "claude-hosted": "Claude",
   "claude-code": "Claude Code",
   chatgpt: "ChatGPT",
+  cursor: "Cursor",
+  grok: "Grok",
 } as const;
 export const parseConnectionId = (raw: unknown): ConnectionId | null =>
   typeof raw === "string" &&

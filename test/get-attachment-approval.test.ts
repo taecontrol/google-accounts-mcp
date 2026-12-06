@@ -233,27 +233,30 @@ it.each(["application/pdf", "text/plain"])(
   },
 );
 
-it("refuses a ChatGPT connection's approved PDF before fetching its bytes or storing a file", async () => {
-  const f = await askingAttachment(
-    { ...filePart(), body: { size: 8, attachmentId: "do-not-fetch" } },
-    clients[2],
-  );
-  google.attachmentAnswers.set("do-not-fetch", () =>
-    Response.json({ size: CONTENT.length, data: Buffer.from(CONTENT).toString("base64url") }),
-  );
-  expect((await approve(f, f.id)).state.kind).toBe("failed");
-  expect(await get(f, f.id)).toEqual({
-    status: "failed",
-    error: {
-      code: "attachment_not_readable",
-      message:
-        'This client cannot read "menu.pdf" (type "application/pdf"). The owner can open it with Claude Code.',
-    },
-  });
-  expect(google.attachmentRequests).toEqual([]);
-  expect((await env.FILES_KV.list()).keys).toEqual([]);
-  expect((await callRows())[0]?.outcome).toBe("refused");
-});
+it.each(clients.filter((client) => !client.app.startsWith("claude")))(
+  "refuses a $label connection's approved PDF before fetching its bytes or storing a file",
+  async (client) => {
+    const f = await askingAttachment(
+      { ...filePart(), body: { size: 8, attachmentId: "do-not-fetch" } },
+      client,
+    );
+    google.attachmentAnswers.set("do-not-fetch", () =>
+      Response.json({ size: CONTENT.length, data: Buffer.from(CONTENT).toString("base64url") }),
+    );
+    expect((await approve(f, f.id)).state.kind).toBe("failed");
+    expect(await get(f, f.id)).toEqual({
+      status: "failed",
+      error: {
+        code: "attachment_not_readable",
+        message:
+          'This client cannot read "menu.pdf" (type "application/pdf"). The owner can open it with Claude Code.',
+      },
+    });
+    expect(google.attachmentRequests).toEqual([]);
+    expect((await env.FILES_KV.list()).keys).toEqual([]);
+    expect((await callRows())[0]?.outcome).toBe("refused");
+  },
+);
 
 it.each(["large", "gone"])(
   "finishes an approved %s attachment with an error and no KV value",

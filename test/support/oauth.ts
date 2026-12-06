@@ -4,6 +4,8 @@ import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import codeDocument from "../fixtures/cimd/claude-code.json";
 import hostedDocument from "../fixtures/cimd/claude-web.json";
 import chatgptDocument from "../fixtures/cimd/chatgpt.json";
+import cursorDocument from "../fixtures/cimd/cursor.json";
+import grokDocument from "../fixtures/cimd/grok.json";
 import { Browser, type RequestOptions } from "./browser";
 import { callWorker, formsOf, ORIGIN, type HtmlForm, testEnv } from "./worker";
 
@@ -26,10 +28,23 @@ export const clients = [
     id: chatgptDocument.client_id,
     callback: chatgptDocument.redirect_uris[0]!,
   },
+  {
+    app: "cursor",
+    label: "Cursor",
+    id: cursorDocument.client_id,
+    callback: cursorDocument.redirect_uris[0]!,
+  },
+  {
+    app: "grok",
+    label: "Grok",
+    id: grokDocument.client_id,
+    callback: grokDocument.redirect_uris[0]!,
+  },
 ] as const;
 export type Client = (typeof clients)[number];
 export const codeClient = clients[0];
-const documents = [codeDocument, hostedDocument, chatgptDocument];
+export { cursorDocument, grokDocument };
+const documents = [codeDocument, hostedDocument, chatgptDocument, cursorDocument, grokDocument];
 const JWKS_URL = chatgptDocument.jwks_uri;
 const keyId = "chatgpt-test-key";
 let keys: ReturnType<typeof generateKeyPair> | undefined;
