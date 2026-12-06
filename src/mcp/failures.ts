@@ -248,10 +248,10 @@ const failureMessage = (
   failure: Pick<ToolFailure, "said" | "field" | "missing" | "over" | "unsendable">,
   email: string,
   fallback: () => string,
-  fileMessage: string | null = null,
+  fileMessage?: string | null,
 ): string => {
   const direct = failure.said ?? fileMessage;
-  if (direct !== null) return direct;
+  if (direct !== null && direct !== undefined) return direct;
   if (failure.field) return fieldMessage(failure.field);
   if (failure.missing) return missingMessage(failure.missing, email);
   if (failure.over) {
