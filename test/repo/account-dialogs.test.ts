@@ -396,6 +396,10 @@ it("marks failure alerts as warnings and keeps success alerts neutral", async ()
       expect(await alert.getAttribute("class"), kind).toContain(
         ["connected", "reconnected", "removed"].includes(kind) ? "bg-card" : "bg-warning",
       );
+      if (kind.endsWith("&incomplete"))
+        expect(await alert.innerText(), kind).toContain(
+          "Google didn't grant all of Calendar's access, so agents can't use Calendar on it. Reconnect and check every box on Google's screen.",
+        );
     }
     for (const outcome of ["not_found", "unavailable", "unknown"]) {
       await page.route("**/accounts/connect", (route) =>
