@@ -244,6 +244,30 @@ const missingMessage = ({ kind, id }: NonNullable<ToolFailure["missing"]>, email
 const fieldMessage = (field: NonNullable<ToolFailure["field"]>) =>
   `The ${field.name} field must be ${field.expects}.`;
 
+const failureMessage = (
+  failure: Pick<ToolFailure, "said" | "field" | "missing" | "over" | "unsendable">,
+  email: string,
+  fallback: () => string,
+  fileMessage: string | null = null,
+): string => {
+  const direct = failure.said ?? fileMessage;
+  if (direct !== null) return direct;
+  if (failure.field) return fieldMessage(failure.field);
+  if (failure.missing) return missingMessage(failure.missing, email);
+  if (failure.over) {
+    if ("text" in failure.over)
+      return "The text of the original message cannot be carried whole: it is too large, or its HTML could not be converted.";
+    if ("bytes" in failure.over)
+      return `This message would have ${failure.over.bytes.toLocaleString("en-US")} bytes of attachments and text. The limit is ${failure.over.limit.toLocaleString("en-US")} bytes.`;
+    return `This message would have ${failure.over.attachments} attachments. The limit is ${failure.over.limit}.`;
+  }
+  if (failure.unsendable)
+    return failure.unsendable.draft === null
+      ? `Gmail refused this message from ${email}. The usual cause is an address that is not valid.`
+      : `Gmail refused to send draft "${failure.unsendable.draft}" from ${email}. The usual cause is a draft with no recipient or with an address that is not valid. The owner can complete it in Gmail.`;
+  return fallback();
+};
+
 export const calendarError = (
   failure: ToolFailure,
   email: string,
@@ -254,17 +278,12 @@ export const calendarError = (
     (code !== "not_found" && code !== "invalid_arguments" && code !== "google_unavailable")
   )
     return null;
+  const { said, field, missing } = failure;
   return {
     code,
-    message:
-      failure.said ??
-      (failure.field
-        ? fieldMessage(failure.field)
-        : failure.missing
-          ? missingMessage(failure.missing, email)
-          : code === "google_unavailable"
-            ? failures.google_unavailable.message("", email)
-            : failures[code].message()),
+    message: failureMessage({ said, field, missing }, email, () =>
+      failures[code].message("", email),
+    ),
   };
 };
 export const creating = <A>(
@@ -340,25 +359,7 @@ export function classify(
         ? null
         : {
             code: failure.code,
-            message: describe(
-              failure.said ??
-                fileMessage ??
-                (failure.field
-                  ? fieldMessage(failure.field)
-                  : failure.missing
-                    ? missingMessage(failure.missing, text.email)
-                    : failure.over
-                      ? "text" in failure.over
-                        ? "The text of the original message cannot be carried whole: it is too large, or its HTML could not be converted."
-                        : "bytes" in failure.over
-                          ? `This message would have ${failure.over.bytes.toLocaleString("en-US")} bytes of attachments and text. The limit is ${failure.over.limit.toLocaleString("en-US")} bytes.`
-                          : `This message would have ${failure.over.attachments} attachments. The limit is ${failure.over.limit}.`
-                      : failure.unsendable
-                        ? failure.unsendable.draft === null
-                          ? `Gmail refused this message from ${text.email}. The usual cause is an address that is not valid.`
-                          : `Gmail refused to send draft "${failure.unsendable.draft}" from ${text.email}. The usual cause is a draft with no recipient or with an address that is not valid. The owner can complete it in Gmail.`
-                        : message),
-            ),
+            message: describe(failureMessage(failure, text.email, () => message, fileMessage)),
           },
   };
 }
