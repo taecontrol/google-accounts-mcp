@@ -278,12 +278,9 @@ export const calendarError = (
     (code !== "not_found" && code !== "invalid_arguments" && code !== "google_unavailable")
   )
     return null;
-  const { said, field, missing } = failure;
   return {
     code,
-    message: failureMessage({ said, field, missing }, email, () =>
-      failures[code].message("", email),
-    ),
+    message: failureMessage(failure, email, () => failures[code].message("", email)),
   };
 };
 export const creating = <A>(
