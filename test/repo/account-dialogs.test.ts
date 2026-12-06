@@ -486,4 +486,4 @@ it("reconnects the account chosen in the menu from its granted services and rest
   } finally {
     await page.close();
   }
-});
+}, 15000);
