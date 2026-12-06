@@ -43,7 +43,7 @@ const props = {
         gmail: {
           status: { kind: "missing_access" as const },
           granted: 2,
-          required: Number(new URLSearchParams(location.search).get("required") ?? 5),
+          required: 7,
         },
       },
     },

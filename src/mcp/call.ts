@@ -236,6 +236,10 @@ async function settleRepeat(
   return { ...repeat, checked: "failed" };
 }
 export type Accounts = { own: Allowed; others: ReadonlyMap<string, Allowed> };
+export const callAccounts = (own: Allowed, others: readonly Allowed[]): Accounts => ({
+  own,
+  others: new Map(others.map((value) => [value.credential.email, value])),
+});
 export const sourceRead =
   (send: Send): Send =>
   (build) =>
@@ -324,9 +328,9 @@ export async function executeAccount(
   const requests = accountRequests(ctx, allowed, deadline, signal);
   const otherRequests = new Map<string, ReturnType<typeof accountRequests>>();
   try {
+    const guarded: Send = (build) =>
+      requests.send((token, signal) => preparing(build(token, signal)));
     if (!tool.create) {
-      const guarded: Send = (build) =>
-        requests.send((token, signal) => preparing(build(token, signal)));
       const confirm: Confirm = {
         late: guarded,
         check: still.pipe(
@@ -405,9 +409,8 @@ export async function executeAccount(
           ),
         );
     }) as Sending;
-    const late: Send = (build) => requests.send((token, signal) => preparing(build(token, signal)));
     const confirm: Confirm = {
-      late,
+      late: guarded,
       check: Effect.gen(function* () {
         yield* still;
         if (ctx.now() > reserve) return yield* Effect.fail(unavailable());
@@ -670,10 +673,7 @@ export async function runCall(
             });
         }
         const allowed = checked[0]!;
-        const accounts: Accounts = {
-          own: allowed,
-          others: new Map(checked.slice(1).map((value) => [value.credential.email, value])),
-        };
+        const accounts = callAccounts(allowed, checked.slice(1));
         if (ask) {
           const approval = crypto.randomUUID() as ApprovalId;
           const ids = (tool.uploads?.(decoded.value) ?? []).map((id) => parseUploadId(id)!);
