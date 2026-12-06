@@ -1,30 +1,46 @@
 import { limitRequestBody } from "../http/body-limit";
-import type { App } from "../connections/model";
+import { APP_LABELS, type App } from "../connections/model";
 import type { GatedEnv } from "../owner/gate";
 
-const clients = {
+const clients: Readonly<Record<string, { app: App; callbacks: readonly string[] | null }>> = {
   "https://claude.ai/oauth/mcp-oauth-client-metadata": {
     app: "claude-hosted",
-    label: "Claude",
-    callback: "https://claude.ai/api/mcp/auth_callback",
+    callbacks: ["https://claude.ai/api/mcp/auth_callback"],
   },
   "https://claude.ai/oauth/claude-code-client-metadata": {
     app: "claude-code",
-    label: "Claude Code",
-    callback: null,
+    callbacks: null,
   },
   "https://chatgpt.com/oauth/client.json": {
     app: "chatgpt",
-    label: "ChatGPT",
-    callback: "https://chatgpt.com/connector_platform_oauth_redirect",
+    callbacks: ["https://chatgpt.com/connector_platform_oauth_redirect"],
   },
-} as const;
+  "https://cursor.com/oauth/mcp-client.json": {
+    app: "cursor",
+    callbacks: [
+      "https://www.cursor.com/agents/mcp/oauth/callback",
+      "https://www.cursor.com/bot/mcp/oauth/callback",
+      "https://grok.com/connectors-oauth-exchange-code/",
+      "http://localhost:8787/callback",
+      "http://127.0.0.1:8787/callback",
+    ],
+  },
+  "https://grok.com/oauth/mcp-client.json": {
+    app: "grok",
+    callbacks: [
+      "https://grok.com/connectors-oauth-exchange-code/",
+      "https://console.x.ai/connectors-oauth-exchange-code/",
+      "http://localhost:8787/callback",
+      "http://127.0.0.1:8787/callback",
+    ],
+  },
+};
 function clientFor(id: string) {
-  return Object.hasOwn(clients, id) ? clients[id as keyof typeof clients] : null;
+  return Object.hasOwn(clients, id) ? clients[id]! : null;
 }
 export interface AcceptedClient {
   readonly app: App;
-  readonly label: "Claude" | "Claude Code" | "ChatGPT";
+  readonly label: (typeof APP_LABELS)[App];
   readonly callback: URL;
   readonly local: boolean;
 }
@@ -32,15 +48,16 @@ export const appForClientId = (id: string): App | null => clientFor(id)?.app ?? 
 export function acceptAuthorize(clientId: string, redirectUri: string): AcceptedClient | null {
   const client = clientFor(clientId);
   if (!client) return null;
-  if (client.callback === null) {
+  if (client.callbacks === null) {
     const match = /^http:\/\/(localhost|127\.0\.0\.1):([0-9]+)\/callback$/.exec(redirectUri);
     if (!match || Number(match[2]) < 1 || Number(match[2]) > 65535) return null;
-  } else if (redirectUri !== client.callback) return null;
+  } else if (!client.callbacks.includes(redirectUri)) return null;
+  const callback = new URL(redirectUri);
   return {
     app: client.app,
-    label: client.label,
-    callback: new URL(redirectUri),
-    local: client.callback === null,
+    label: APP_LABELS[client.app],
+    callback,
+    local: callback.hostname === "localhost" || callback.hostname === "127.0.0.1",
   };
 }
 function unverifiedIssuer(assertion: string): string | null {

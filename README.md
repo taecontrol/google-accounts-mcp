@@ -1,6 +1,6 @@
 # google-accounts-mcp
 
-An MCP (Model Context Protocol) server that lets your AI agents use several Google accounts at once, both gmail.com accounts and Google Workspace accounts from any organization. The official Google connectors allow one account per client. With this server, one connection from Claude, Claude Code, or ChatGPT can reach every account you allow.
+An MCP (Model Context Protocol) server that lets your AI agents use several Google accounts at once, both gmail.com accounts and Google Workspace accounts from any organization. The official Google connectors allow one account per client. With this server, one connection from Claude, Claude Code, ChatGPT, Cursor, or Grok can reach every account you allow.
 
 You run it as a Cloudflare Worker on your own Cloudflare account, on the Workers Paid plan, with your own Google Cloud OAuth client. Agent clients connect to `https://<your host>/mcp`. It supports Gmail, Google Calendar, and Google Chat. With a Workspace account, agents can list Chat conversations, read and search their messages, send messages and replies in threads, and open direct messages.
 

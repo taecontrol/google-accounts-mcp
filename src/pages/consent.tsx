@@ -71,12 +71,12 @@ export function ConsentPage({
               <ShieldAlertIcon />
               <AlertTitle className="text-pretty">
                 {client.local
-                  ? "Continue only if you just started signing in from Claude Code on this computer."
+                  ? `Continue only if you just started signing in from ${client.label} on this computer.`
                   : `Continue only if you just clicked Connect in ${client.label} yourself.`}
               </AlertTitle>
               <AlertDescription className="text-pretty text-warning-foreground">
                 {client.local
-                  ? "Any program on this computer can claim to be Claude Code. If you did not start this, close this page."
+                  ? `Any program on this computer can claim to be ${client.label}. If you did not start this, close this page.`
                   : "If someone sent you this link, close this page."}
               </AlertDescription>
             </Alert>

@@ -9,7 +9,9 @@ import { network, requests } from "./support/network";
 import {
   clients,
   codeClient,
+  cursorDocument,
   expectOAuthError,
+  grokDocument,
   McpClient,
   unsignedAssertion,
   signClientAssertion,
@@ -22,7 +24,7 @@ const refused = async (response: Response) => {
   const text = textOf(await response.text());
   expect(text).toContain("This app can't connect");
   expect(text).toContain(
-    "Only Claude, Claude Code, and ChatGPT can connect to this server. Nothing changed.",
+    "Only Claude, Claude Code, ChatGPT, Cursor, and Grok can connect to this server. Nothing changed.",
   );
 };
 
@@ -74,11 +76,20 @@ describe("client checks before outbound requests", () => {
         [clients[0], "http://127.0.0.1:51234/callback"],
         [clients[1], clients[1].callback],
         [clients[2], clients[2].callback],
+        ...cursorDocument.redirect_uris.map((callback) => [clients[3], callback] as const),
+        ...grokDocument.redirect_uris.map((callback) => [clients[4], callback] as const),
       ] as const
     ).map(([client, callback]) => ({ client, label: client.label, callback })),
   )("opens consent for $label at $callback", async ({ client, callback }) => {
     const { html } = await new McpClient(client, ORIGIN, callback).authorize();
-    expect(textOf(html)).toContain(`${client.label} wants to connect to accounts-mcp.example.com`);
+    const text = textOf(html);
+    expect(text).toContain(`${client.label} wants to connect to accounts-mcp.example.com`);
+    if (new URL(callback).protocol === "http:") {
+      expect(text).toContain(`an app on this computer (${new URL(callback).host})`);
+      expect(text).toContain(
+        `Continue only if you just started signing in from ${client.label} on this computer. Any program on this computer can claim to be ${client.label}.`,
+      );
+    }
   });
 
   it.each(
@@ -92,6 +103,12 @@ describe("client checks before outbound requests", () => {
         [clients[0], "http://evil.example:3118/callback"],
         [clients[0], "http://localhost:3118/callback?extra=1"],
         [clients[1], "http://localhost:3118/callback"],
+        [clients[3], "https://console.x.ai/connectors-oauth-exchange-code/"],
+        [clients[3], "https://grok.com/connectors-oauth-exchange-code"],
+        [clients[3], "http://localhost:8788/callback"],
+        [clients[4], "https://www.cursor.com/bot/mcp/oauth/callback"],
+        [clients[4], "https://grok.com/connectors-oauth-exchange-code/?extra=1"],
+        [clients[4], "http://127.0.0.1:3118/callback"],
       ] as const
     ).map(([client, callback]) => ({ client, label: client.label, callback })),
   )(
