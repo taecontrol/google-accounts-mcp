@@ -279,7 +279,7 @@ it.each([
     await approve(f, id);
     expect((await get(f, id)).error).toEqual({
       code: "account_missing_access",
-      message: missing(dropped),
+      message: dropped === "Chat" ? missingChat : missing(dropped),
     });
     expect(googleTraffic()).toHaveLength(before);
     expect(google.events).not.toContain("revoke");

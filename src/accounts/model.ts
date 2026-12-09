@@ -134,8 +134,14 @@ export function accountMessage(
       return `Ask the owner to reconnect ${email} at ${origin}/accounts.`;
     case "blocked_by_admin":
       return `A Google Workspace admin blocked this server for ${email}. The owner can see the details at ${origin}/accounts.`;
-    case "missing_access":
-      return `This server has no ${serviceInfo[service!].name} access to ${email}. Ask the owner to reconnect it at ${origin}/accounts with ${serviceInfo[service!].name} chosen and every box checked.`;
+    case "missing_access": {
+      const name = serviceInfo[service!].name;
+      const missing = `This server has no ${name} access to ${email}.`;
+      const reconnect = `reconnect it at ${origin}/accounts with ${name} chosen and every box checked.`;
+      return service === "chat"
+        ? `${missing} Personal Google accounts cannot use Chat through this server. If this is a Google Workspace account, ask the owner to ${reconnect}`
+        : `${missing} Ask the owner to ${reconnect}`;
+    }
     case "unreadable":
       return `The server cannot read its stored access to ${email}. Ask the owner to check ${origin}/accounts.`;
   }
