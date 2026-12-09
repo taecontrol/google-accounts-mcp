@@ -25,6 +25,7 @@ const chosen = async (
 };
 const missing = (service: string) =>
   `This server has no ${service} access to ${PERSONAL}. Ask the owner to reconnect it at ${ORIGIN}/accounts with ${service} chosen and every box checked.`;
+const missingChat = `This server has no Chat access to ${PERSONAL}. Personal Google accounts cannot use Chat through this server. If this is a Google Workspace account, ask the owner to reconnect it at ${ORIGIN}/accounts with Chat chosen and every box checked.`;
 
 it.each(
   [["gmail"], ["calendar"], ["chat"], ["gmail", "calendar"]].map((services) => ({ services })),
@@ -226,19 +227,31 @@ it.each(["allow", "ask"] as const)(
   },
 );
 
+it("lists the Workspace requirement for a personal account with missing Chat access", async () => {
+  const f = await fixture();
+  await setTool(f, "list_conversations", "allow");
+  expect(await answer(await toolCall(f.mcp, "list_accounts"))).toEqual([
+    {
+      account: PERSONAL,
+      name: "Personal",
+      services: { chat: { status: "missing_access", message: missingChat } },
+    },
+  ]);
+});
+
 it.each([
   ["read_conversation", { conversation: "spaces/AAA" }],
   ["search_messages", { text: "x" }],
 ] as const)(
   "refuses %s on Gmail-only access at ask before Google or an approval",
   async (tool, input) => {
-    const f = await fixture({ scopes: JSON.stringify(SCOPES) });
+    const f = await fixture();
     await setTool(f, tool, "ask");
     const before = googleTraffic().length;
     await expectError(
       await toolCall(f.mcp, tool, { account: PERSONAL, ...input }),
       "account_missing_access",
-      missing("Chat"),
+      missingChat,
     );
     expect(googleTraffic()).toHaveLength(before);
     expect(await rows()).toEqual([]);
