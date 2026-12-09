@@ -27,7 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { ConnectionView } from "../connections/model";
+import { APP_LABELS, type ConnectionView } from "../connections/model";
 import { cn } from "@/lib/utils";
 import { OwnerFrame, PageHeader } from "./frame";
 import type { Frame } from "./page";
@@ -177,6 +177,11 @@ export function ConnectionsPage({
     </OwnerFrame>
   );
 }
+
+const supportedApps = new Intl.ListFormat("en", { type: "disjunction" }).format(
+  Object.values(APP_LABELS),
+);
+
 function ConnectionsEmpty({ mcpUrl }: { mcpUrl: string }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -188,7 +193,7 @@ function ConnectionsEmpty({ mcpUrl }: { mcpUrl: string }) {
         </EmptyMedia>
         <EmptyTitle>No connections yet</EmptyTitle>
         <EmptyDescription>
-          Add this server in Claude, Claude Code, or ChatGPT. Each app that signs in appears here.
+          Add this server in {supportedApps}. Each app that signs in appears here.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

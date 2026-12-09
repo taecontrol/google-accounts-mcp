@@ -328,16 +328,14 @@ for (const action of ["name", "revoke"]) {
   );
 }
 
-it("shows the deploy MCP URL and Copy button when there are no connections", async () => {
+it("shows supported apps, the MCP URL, and Copy when there are no connections", async () => {
   const browser = await ownerBrowser();
   const response = await browser.get("/connections");
   expect(response.status).toBe(200);
   const html = await response.text();
   const text = textOf(html);
   expect(html).toContain(`${ORIGIN}/mcp`);
-  expect(text).toContain(
-    "Add this server in Claude, Claude Code, or ChatGPT. Each app that signs in appears here.",
-  );
+  expect(text).toContain("Add this server in Claude, Claude Code, ChatGPT, Cursor, or Grok.");
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)];
   expect(
     buttons.some(

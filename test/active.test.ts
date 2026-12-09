@@ -233,10 +233,9 @@ it("removes all connections at reset and refuses old tokens and unfinished sign-
   expect((await page.consent()).status).toBe(400);
   await expectOAuthError(await code.exchange(), "invalid_grant");
   await connected.browser.authenticate();
-  const empty = textOf(await (await connected.browser.get("/connections")).text());
-  expect(empty).toContain(
-    "Add this server in Claude, Claude Code, or ChatGPT. Each app that signs in appears here.",
-  );
+  const response = await connected.browser.get("/connections");
+  expect(response.status).toBe(200);
+  expect(textOf(await response.text())).toContain("No connections yet");
   expect(await rows()).toEqual([]);
 });
 
