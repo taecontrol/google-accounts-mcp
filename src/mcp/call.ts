@@ -8,6 +8,8 @@ import {
 } from "../uploads/store";
 import { getFile, type FileData } from "../files/store";
 import { checkAttachedSize } from "./attachments";
+import { type BodyFormat, formattedBody } from "../google/markdown";
+import { bodyBytes } from "../google/mail";
 import { createApproval, waitingApproval } from "../approvals/store";
 import {
   APPROVAL_LIFETIME,
@@ -683,11 +685,11 @@ export async function runCall(
           const refs = await Effect.runPromise(readApprovalUploads(ctx, ids, identity));
           const found = ids.every((id) => refs.has(id));
           if (found) {
-            const body = (decoded.value as DecodedArgs & { body?: string }).body ?? "";
+            const args = decoded.value as DecodedArgs & { body?: string; format?: BodyFormat };
             await Effect.runPromise(
               checkAttachedSize(
                 Array.from(refs.values(), (ref) => ref.size),
-                new TextEncoder().encode(body).byteLength,
+                bodyBytes(formattedBody({ body: args.body ?? "", format: args.format })),
               ),
             );
           }

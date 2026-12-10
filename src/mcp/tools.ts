@@ -141,6 +141,14 @@ import {
   runChange,
 } from "../google/event-change";
 import {
+  type BodyFormat,
+  formattedBody,
+  MARKDOWN_EXPECTS,
+  markdownAllowed,
+  markdownLinks,
+} from "../google/markdown";
+import {
+  bodyBytes,
   MAX_SUBJECT,
   mailboxText,
   messageText,
@@ -357,6 +365,12 @@ const Subject = Schema.String.check(
   Schema.isMaxLength(MAX_SUBJECT),
   Schema.isPattern(/^[^\p{Cc}]*$/u),
 );
+const allowedMarkdown = Schema.makeFilter(
+  (args: { readonly body: string; readonly format?: BodyFormat }) =>
+    args.format !== "markdown" || markdownAllowed(args.body)
+      ? true
+      : { path: ["body"], issue: MARKDOWN_EXPECTS },
+);
 const DraftInput = Schema.Struct({
   account: Schema.String,
   to: Schema.optionalKey(Mailboxes),
@@ -364,6 +378,7 @@ const DraftInput = Schema.Struct({
   bcc: Schema.optionalKey(Mailboxes),
   subject: Schema.optionalKey(Subject),
   body: Schema.String,
+  format: Schema.optionalKey(Schema.Literals(["plain", "markdown"])),
   attachments: Schema.optionalKey(Attachments),
   reply_to: Schema.optionalKey(GmailId),
   reply_all: Schema.optionalKey(Schema.Boolean),
@@ -379,6 +394,7 @@ const DraftInput = Schema.Struct({
       return { path: ["subject"], issue: "cannot be given for a reply" };
     return true;
   }),
+  allowedMarkdown,
 );
 type DraftArgs = typeof DraftInput.Type;
 const draftRecipients = (args: Pick<DraftArgs, "to" | "cc" | "bcc">) => ({
@@ -389,7 +405,7 @@ const draftRecipients = (args: Pick<DraftArgs, "to" | "cc" | "bcc">) => ({
 const givenRecipients = (boxes: { to: Mailbox[]; cc: Mailbox[]; bcc: Mailbox[] }) =>
   boxes.to.length || boxes.cc.length || boxes.bcc.length ? boxes : null;
 const draftMail = (
-  args: Pick<DraftArgs, "body" | "subject">,
+  args: Pick<DraftArgs, "body" | "format" | "subject">,
   boxes: ReturnType<typeof draftRecipients>,
   plan?: ReplyPlan,
 ): Outgoing => ({
@@ -398,8 +414,17 @@ const draftMail = (
     ? { to: plan.to, cc: plan.cc, inReplyTo: plan.inReplyTo, references: plan.references }
     : {}),
   subject: plan?.subject ?? args.subject ?? "",
-  body: args.body,
+  ...formattedBody(args),
 });
+const formatNotes = (args: { format?: BodyFormat }): ViewNote[] =>
+  args.format === "markdown"
+    ? [
+        {
+          text: "The body is Markdown. The mail holds it as formatted HTML, with a plain text copy for mail apps that show no HTML.",
+          warning: false,
+        },
+      ]
+    : [];
 const MessagesInput = Schema.Struct({
   account: Schema.String,
   messages: Schema.Array(GmailId).check(
@@ -471,7 +496,7 @@ const messagesExpects = {
 };
 
 const draftValues = (
-  args: { body: string; duplicate?: number },
+  args: { body: string; format?: BodyFormat; duplicate?: number },
   mail: Outgoing,
   boxes: ReturnType<typeof draftRecipients>,
   plan?: ReplyPlan,
@@ -505,6 +530,13 @@ const draftValues = (
   values.push(...files);
   values.push(...duplicateValue(args.duplicate));
   values.push({ name: "Body", text: args.body, from: "agent" });
+  const links = args.format === "markdown" ? markdownLinks(args.body) : [];
+  if (links.length)
+    values.push({
+      name: "Link addresses",
+      text: links.map((link) => `${link.label} → ${link.href}`).join("\n"),
+      from: "agent",
+    });
   return values;
 };
 
@@ -515,13 +547,16 @@ const draftExpects = {
   cc: "a list of mailboxes, empty or absent when reply_all is true",
   bcc: "a list of mailboxes, empty or absent when reply_all is true",
   subject: `a string of at most ${MAX_SUBJECT} characters without control characters, empty or absent for a reply`,
-  body: "a string",
+  body: `a string; with format markdown, ${MARKDOWN_EXPECTS}`,
+  format: "plain or markdown",
   reply_to:
     "a message ID of 1 to 64 letters, digits, hyphens, or underscores from this account; a reply requires an empty or absent subject",
   reply_all: "a boolean, true only with reply_to and no given recipients",
   duplicate: DUPLICATE_EXPECTS,
 };
 
+const bodyFormatDescription =
+  "`format` is `plain` (the default) or `markdown`. Write each paragraph as one line and let the mail app wrap it; do not break lines by hand. With `markdown`, `body` is Markdown and the mail holds it as formatted HTML, with a plain text copy: separate paragraphs with a blank line, start list items with `- ` or `1. `, and write **bold**, *italic*, and links as [text](https://…) or [text](mailto:…). A line break inside a paragraph becomes a space; end a line with a backslash to keep the break, as between a closing and a name. Links must start with https:// or mailto:, and lists nest at most 5 deep. Other Markdown, such as headings, quotes, code, tables, and HTML, stays as written text, though a link inside it still works; image syntax gives a link to the image, never an image.";
 const repeatSend =
   "Repeating: a call with the same arguments as a call of the last 7 days is the same call. It never sends a second message. It returns the first call's result with repeat_of, or its pending approval. So when you get no answer or an error that says to try again, call again with exactly the same arguments. Copy them; do not reword the text, because changed text is a new message. When the answer says that the outcome is unknown, do not try another wording: ask the owner to look in Gmail.";
 const deliberateSend =
@@ -551,11 +586,7 @@ const composedDraft = (
         { raw: rawMessage(messageText(mail)), ...(thread ? { thread } : {}) },
         refused,
       );
-    const files = yield* attachedFiles(
-      items,
-      sources,
-      new TextEncoder().encode(mail.body).byteLength,
-    );
+    const files = yield* attachedFiles(items, sources, bodyBytes(mail));
     return uploadDraft(send, {
       message: mixedMessage(mail, files),
       ...(thread ? { thread } : {}),
@@ -813,13 +844,23 @@ export const TOOLS: ReadonlyArray<Tool> = [
     permissionDescription: "Write a draft, new or as a reply. Nothing is sent.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     description:
-      "Creates a draft, new or as a reply, in one Google account. Nothing is sent. `account` is the address of an account that list_accounts returns. `to`, `cc`, and `bcc` are optional lists of mailboxes, each an address or Name <address>. A draft needs no recipients or subject. `subject` is optional for a new draft, at most 998 characters, with no control characters. `body` is required plain text and may be empty. A reply includes no quote of the answered message unless you write one in body. `reply_to` is a message ID from read_thread for this account. A reply takes its recipients from the message's Reply-To when it has one (the reply_to field of read_thread), else from its From, and its subject from the message with Re: added when needed. A reply to the account's own message goes to that message's To. `reply_all: true` also includes the other To and Cc addresses, without the account's own address or repeated addresses. When you give a non-empty to, cc, or bcc, the reply has exactly the recipients you give. Give to when you must be sure where a reply goes. `reply_all: true` requires reply_to and cannot be combined with given recipients; a non-empty subject cannot be combined with reply_to. The result has account, draft, message, and thread. draft is the ID that stays while the draft exists; message and thread are the IDs at creation and can change when it is edited. `duplicate` is an optional whole number from 2 to 100 for a deliberate copy.\n\nRepeating: a call with the same arguments as a call of the last 7 days is the same call. It never creates a second draft. It returns the first call's result with `repeat_of`, or its pending approval. So when you get no answer or an error that says to try again, call again with exactly the same arguments. Copy them; do not reword the text, because changed text is a new draft. When the answer says that the outcome is unknown, do not try another wording: ask the owner to look in Gmail. To create one more draft with the same content on purpose, add `duplicate: 2` (then 3).\n\nWith ask, a reply that cannot be built appears on the owner's page, not in the agent's answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of a draft; get_approval returns the draft after the owner approves." +
+      "Creates a draft, new or as a reply, in one Google account. Nothing is sent. `account` is the address of an account that list_accounts returns. `to`, `cc`, and `bcc` are optional lists of mailboxes, each an address or Name <address>. A draft needs no recipients or subject. `subject` is optional for a new draft, at most 998 characters, with no control characters. `body` is required and may be empty. A reply includes no quote of the answered message unless you write one in body. `reply_to` is a message ID from read_thread for this account. A reply takes its recipients from the message's Reply-To when it has one (the reply_to field of read_thread), else from its From, and its subject from the message with Re: added when needed. A reply to the account's own message goes to that message's To. `reply_all: true` also includes the other To and Cc addresses, without the account's own address or repeated addresses. When you give a non-empty to, cc, or bcc, the reply has exactly the recipients you give. Give to when you must be sure where a reply goes. `reply_all: true` requires reply_to and cannot be combined with given recipients; a non-empty subject cannot be combined with reply_to. The result has account, draft, message, and thread. draft is the ID that stays while the draft exists; message and thread are the IDs at creation and can change when it is edited. `duplicate` is an optional whole number from 2 to 100 for a deliberate copy.\n\nRepeating: a call with the same arguments as a call of the last 7 days is the same call. It never creates a second draft. It returns the first call's result with `repeat_of`, or its pending approval. So when you get no answer or an error that says to try again, call again with exactly the same arguments. Copy them; do not reword the text, because changed text is a new draft. When the answer says that the outcome is unknown, do not try another wording: ask the owner to look in Gmail. To create one more draft with the same content on purpose, add `duplicate: 2` (then 3).\n\nWith ask, a reply that cannot be built appears on the owner's page, not in the agent's answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of a draft; get_approval returns the draft after the owner approves." +
+      "\n\n" +
+      bodyFormatDescription +
       "\n\n" +
       attachmentsDescription,
     input: DraftInput,
     also: (args) => alsoOf(args.attachments),
     uploads: (args) => uploadsOf(args.attachments),
-    defaults: { to: [], cc: [], bcc: [], subject: "", reply_all: false, attachments: [] },
+    defaults: {
+      to: [],
+      cc: [],
+      bcc: [],
+      subject: "",
+      format: "plain",
+      reply_all: false,
+      attachments: [],
+    },
     unknown: (email, until, args) => {
       const next = nextDuplicate(args.duplicate);
       return `The server does not know whether the draft was created in ${email}. Ask the owner to look in Drafts. Until ${isoSeconds(until)}, repeating this call does not create it again.${next !== null ? ` If the owner says that the draft is missing, call again with duplicate: ${next}${uploadsOf(args.attachments).length ? " and a new upload of each file" : ""}.` : ""}`;
@@ -827,6 +868,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
     expects: draftExpects,
     view: {
       action: "create a draft",
+      notes: formatNotes,
       joiner: "in",
       values: (args, send, sources) =>
         Effect.gen(function* () {
@@ -1006,7 +1048,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
     permissionDescription:
       "Send a new message from this account. A sent message cannot be taken back.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-    description: `Sends a new plain text message from one Google account. A sent message cannot be taken back. \`account\` is the address of an account that list_accounts returns. \`to\` is a required non-empty list of mailboxes, each an address or Name <address>; \`cc\` and \`bcc\` are optional lists. \`subject\` is required, 1 to 998 characters without control characters. \`body\` is required plain text and may be empty. \`duplicate\` is an optional whole number from 2 to 100 for a deliberate copy. The result has account, message, and thread, the IDs of the sent message and its thread.\n\n${repeatSend}${deliberateSend}\n\nWith ask, a send that cannot be built appears on the owner's page, not in your answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of sending; get_approval returns the result after the owner approves.\n\n${attachmentsDescription}`,
+    description: `Sends a new message from one Google account. A sent message cannot be taken back. \`account\` is the address of an account that list_accounts returns. \`to\` is a required non-empty list of mailboxes, each an address or Name <address>; \`cc\` and \`bcc\` are optional lists. \`subject\` is required, 1 to 998 characters without control characters. \`body\` is required and may be empty. \`duplicate\` is an optional whole number from 2 to 100 for a deliberate copy. The result has account, message, and thread, the IDs of the sent message and its thread.\n\n${repeatSend}${deliberateSend}\n\nWith ask, a send that cannot be built appears on the owner's page, not in your answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of sending; get_approval returns the result after the owner approves.\n\n${bodyFormatDescription}\n\n${attachmentsDescription}`,
     input: Schema.Struct({
       account: DraftInput.fields.account,
       to: Mailboxes.check(Schema.isMinLength(1)),
@@ -1014,9 +1056,10 @@ export const TOOLS: ReadonlyArray<Tool> = [
       bcc: DraftInput.fields.bcc,
       subject: Subject.check(Schema.isMinLength(1)),
       body: DraftInput.fields.body,
+      format: DraftInput.fields.format,
       duplicate: DraftInput.fields.duplicate,
       attachments: DraftInput.fields.attachments,
-    }),
+    }).check(allowedMarkdown),
     expects: {
       account: draftExpects.account,
       to: recipientsExpects,
@@ -1024,16 +1067,20 @@ export const TOOLS: ReadonlyArray<Tool> = [
       bcc: mailboxesExpects,
       subject: `a string of 1 to ${MAX_SUBJECT} characters without control characters`,
       body: draftExpects.body,
+      format: draftExpects.format,
       duplicate: draftExpects.duplicate,
       attachments: attachmentsExpect,
     },
     also: (args) => alsoOf(args.attachments),
     uploads: (args) => uploadsOf(args.attachments),
-    defaults: { cc: [], bcc: [], attachments: [] },
+    defaults: { cc: [], bcc: [], format: "plain", attachments: [] },
     unknown: unknownSend,
     view: {
       action: "send a message",
-      notes: () => [{ text: "A sent message cannot be taken back.", warning: true }],
+      notes: (args) => [
+        { text: "A sent message cannot be taken back.", warning: true },
+        ...formatNotes(args),
+      ],
       joiner: "from",
       values: (args, _send, sources) =>
         Effect.gen(function* () {
@@ -1060,30 +1107,35 @@ export const TOOLS: ReadonlyArray<Tool> = [
     permissionDescription:
       "Reply to a message in its thread: to its reply address or its sender, or to everyone on it. A sent reply cannot be taken back.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-    description: `Sends a plain text reply in a message's thread. A sent reply cannot be taken back. \`account\` is the address of an account that list_accounts returns. \`message\` is a message ID from read_thread for this account, 1 to 64 letters, digits, hyphens, or underscores. The recipients and subject come from that message, as in create_draft with reply_to and no given recipients: Reply-To (the reply_to field of read_thread) or From, or To for the account's own message, and Re: when needed. \`reply_all: true\` adds the message's other To and Cc recipients, without the account's own address or repeated addresses; it defaults to false. \`body\` is required plain text and may be empty. The body holds no quote unless you write one. \`duplicate\` is an optional whole number from 2 to 100 for a deliberate copy. The result has account, message, and thread, the IDs of the sent message and its thread.\n\n${repeatSend}${deliberateSend}\n\nWith ask, a send that cannot be built appears on the owner's page, not in your answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of sending; get_approval returns the result after the owner approves.\n\n${attachmentsDescription}`,
+    description: `Sends a reply in a message's thread. A sent reply cannot be taken back. \`account\` is the address of an account that list_accounts returns. \`message\` is a message ID from read_thread for this account, 1 to 64 letters, digits, hyphens, or underscores. The recipients and subject come from that message, as in create_draft with reply_to and no given recipients: Reply-To (the reply_to field of read_thread) or From, or To for the account's own message, and Re: when needed. \`reply_all: true\` adds the message's other To and Cc recipients, without the account's own address or repeated addresses; it defaults to false. \`body\` is required and may be empty. The body holds no quote unless you write one. \`duplicate\` is an optional whole number from 2 to 100 for a deliberate copy. The result has account, message, and thread, the IDs of the sent message and its thread.\n\n${repeatSend}${deliberateSend}\n\nWith ask, a send that cannot be built appears on the owner's page, not in your answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of sending; get_approval returns the result after the owner approves.\n\n${bodyFormatDescription}\n\n${attachmentsDescription}`,
     input: Schema.Struct({
       account: DraftInput.fields.account,
       message: GmailId,
       body: DraftInput.fields.body,
+      format: DraftInput.fields.format,
       reply_all: DraftInput.fields.reply_all,
       duplicate: DraftInput.fields.duplicate,
       attachments: DraftInput.fields.attachments,
-    }),
+    }).check(allowedMarkdown),
     expects: {
       account: draftExpects.account,
       message: messageExpects,
       body: draftExpects.body,
+      format: draftExpects.format,
       reply_all: "a boolean",
       duplicate: draftExpects.duplicate,
       attachments: attachmentsExpect,
     },
     also: (args) => alsoOf(args.attachments),
     uploads: (args) => uploadsOf(args.attachments),
-    defaults: { reply_all: false, attachments: [] },
+    defaults: { format: "plain", reply_all: false, attachments: [] },
     unknown: unknownSend,
     view: {
       action: "send a reply",
-      notes: () => [{ text: "A sent message cannot be taken back.", warning: true }],
+      notes: (args) => [
+        { text: "A sent message cannot be taken back.", warning: true },
+        ...formatNotes(args),
+      ],
       joiner: "from",
       values: (args, send, sources) =>
         Effect.gen(function* () {
@@ -1138,7 +1190,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
       to: recipientsExpects,
       cc: mailboxesExpects,
       bcc: mailboxesExpects,
-      body: draftExpects.body,
+      body: "a string",
       duplicate: draftExpects.duplicate,
     },
     defaults: { cc: [], bcc: [], body: "" },

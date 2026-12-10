@@ -67,6 +67,20 @@ it.each(sendCases)(
   },
 );
 
+it.each(["send_message", "send_reply"] as const)(
+  "%s sends a Markdown body as HTML with a plain text copy",
+  async (name) => {
+    const f = await sendFixture(name);
+    await answer(await sendCall(f, name, { body: "**Hola**\n\n- uno", format: "markdown" }));
+    const parsed = mime(decodedMail().text);
+    expect(parsed.parts.map((part) => new TextDecoder().decode(part.data))).toEqual([
+      "Hola\r\n\r\n- uno",
+      "<p><strong>Hola</strong></p>\r\n<ul>\r\n<li>uno</li>\r\n</ul>\r\n",
+    ]);
+    expect(google.sends).toHaveLength(1);
+  },
+);
+
 it("send_reply reuses the reply plan", async () => {
   const test = replyCases.find((c) => c.name === "reply all")!;
   const f = await sendFixture("send_reply");
@@ -119,6 +133,10 @@ it.each([
     args: { duplicate: 101 },
     field: "duplicate",
   })),
+  ...["send_message", "send_reply"].flatMap((name) => [
+    { name, args: { format: "html" }, field: "format" },
+    { name, args: { format: "markdown", body: "[x](http://example.com)" }, field: "body" },
+  ]),
 ] as Array<{
   name: (typeof sendCases)[number]["name"];
   args: Record<string, unknown>;

@@ -5,10 +5,11 @@ import {
   messageText,
   parseAddressList,
   parseMailbox,
-  textPart,
   type Outgoing,
 } from "../src/google/mail";
+import { formattedBody } from "../src/google/markdown";
 import { decodeWords } from "./support/draft";
+import { mime } from "./support/send";
 
 const outgoing = (input: Partial<Outgoing> = {}): Outgoing => ({
   to: [],
@@ -124,20 +125,48 @@ it("bounds every line for long names, recipient lists, subjects and Unicode bodi
     body,
   );
   expect(
-    textPart(body)
-      .content.split("\r\n")
+    text
+      .slice(text.indexOf("\r\n\r\n") + 4)
+      .split("\r\n")
       .every((line) => line.length <= 76),
   ).toBe(true);
 });
 
-it("leaves empty subjects out and preserves the plain text part as a reusable part", () => {
+it("leaves empty subjects out of a plain text message", () => {
   expect(messageText(outgoing())).toBe(
     "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\r\n",
   );
-  expect(textPart("Hello")).toEqual({
-    headers: ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"],
-    content: "SGVsbG8=",
-  });
+});
+
+const utf8 = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const markdownSource = "Hola **Martín**,\n\n- uno\n- dos\n\n" + "palabra ".repeat(40);
+
+it("sends HTML and its plain text copy as alternatives of one body", () => {
+  const body = formattedBody({ body: markdownSource, format: "markdown" });
+  const parsed = mime(messageText(outgoing({ subject: "Plans", ...body })));
+  expect(parsed.headers["Content-Type"]).toMatch(/^multipart\/alternative; boundary="[^"]+"$/);
+  expect(parsed.parts.map((part) => part.headers)).toEqual([
+    { "Content-Type": "text/plain; charset=UTF-8", "Content-Transfer-Encoding": "base64" },
+    { "Content-Type": "text/html; charset=UTF-8", "Content-Transfer-Encoding": "base64" },
+  ]);
+  expect(utf8(parsed.parts[0]!.data)).toBe(body.body);
+  expect(utf8(parsed.parts[1]!.data)).toBe(body.html);
+  for (const part of parsed.parts) expect(utf8(part.data)).not.toMatch(/(?<!\r)\n/);
+});
+
+it("puts the alternatives first in a message with files", async () => {
+  const { mixedMessage } = await import("../src/google/mail");
+  const body = formattedBody({ body: markdownSource, format: "markdown" });
+  const parsed = mime(
+    await mixedMessage(outgoing(body), [
+      { filename: "a.txt", type: "text/plain", bytes: new Uint8Array([97]) },
+    ]).text(),
+  );
+  expect(parsed.headers["Content-Type"]).toMatch(/^multipart\/mixed;/);
+  const [alternative, file] = parsed.parts;
+  expect(alternative!.headers["Content-Type"]).toMatch(/^multipart\/alternative;/);
+  expect(alternative!.parts.map((part) => utf8(part.data))).toEqual([body.body, body.html]);
+  expect(file!.data).toEqual(new Uint8Array([97]));
 });
 
 it("rechecks addresses and encodes header injection even from an unsafe caller", () => {

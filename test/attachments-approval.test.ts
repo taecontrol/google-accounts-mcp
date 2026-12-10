@@ -23,6 +23,7 @@ import { accountTraffic, google, deferred } from "./support/google";
 import { CONTENT, MESSAGE } from "./support/attachment";
 import { created, hold, mime } from "./support/send";
 import { renderPage } from "../src/pages/render";
+import { MAX_FORWARD_BYTES } from "../src/google/forward";
 import { approvalView, viewDigest } from "../src/approvals/view";
 import { readApproval } from "../src/approvals/store";
 import { readConfig } from "../src/config";
@@ -50,6 +51,31 @@ const values = [
   { name: "Duplicate", text: "2 (a deliberate copy of an earlier call)", from: "agent" },
   { name: "Body", text: input.body, from: "agent" },
 ];
+it.each([
+  ["ask", 0],
+  ["allow", 0],
+  ["ask", 1],
+  ["allow", 1],
+] as const)(
+  "with %s, a Markdown body counts toward the message limit as the mail holds it (%i over)",
+  async (setting, over) => {
+    const f = await attaching("send_message", setting);
+    const body = "Hola" + " ".repeat(20);
+    const held = "Hola".length + "<p>Hola</p>\r\n".length;
+    const local = await upload(f, new Uint8Array(MAX_FORWARD_BYTES - held + over));
+    const call = await attachCall(f, [{ upload: local.upload }], { body, format: "markdown" });
+    if (over) {
+      await expectError(call, "message_too_large", /25,000,001 bytes of attachments and text/);
+      expect(google.sends).toEqual([]);
+      return;
+    }
+    const result = await answer(call);
+    if (setting === "allow") expect(result.message).toBe("sent-1");
+    else expect((await approve(f, result.approval as string)).state.kind).toBe("succeeded");
+    expect(google.sends).toHaveLength(1);
+  },
+);
+
 it("shows the complete attachment plan and every account before approving exactly that mail", async () => {
   const f = await attaching("send_message", "ask");
   await setTool(f, "get_attachment", "allow", f.northwind);

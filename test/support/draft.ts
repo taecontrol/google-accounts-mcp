@@ -71,7 +71,9 @@ export const decodedMail = (index = google.draftCreates.length - 1) => {
     text,
     entries,
     headers: Object.fromEntries(entries),
-    body: utf8(atob(part.join("\r\n\r\n").replace(/\s/g, ""))),
+    get body() {
+      return utf8(atob(part.join("\r\n\r\n").replace(/\s/g, "")));
+    },
     request: body,
   };
 };
