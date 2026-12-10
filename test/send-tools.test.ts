@@ -74,8 +74,8 @@ it.each(["send_message", "send_reply"] as const)(
     await answer(await sendCall(f, name, { body: "**Hola**\n\n- uno", format: "markdown" }));
     const parsed = mime(decodedMail().text);
     expect(parsed.parts.map((part) => new TextDecoder().decode(part.data))).toEqual([
-      "Hola\n\n- uno",
-      "<p><strong>Hola</strong></p>\n<ul>\n<li>uno</li>\n</ul>\n",
+      "Hola\r\n\r\n- uno",
+      "<p><strong>Hola</strong></p>\r\n<ul>\r\n<li>uno</li>\r\n</ul>\r\n",
     ]);
     expect(google.sends).toHaveLength(1);
   },

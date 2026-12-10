@@ -1,43 +1,61 @@
 import MarkdownIt, { type Token } from "markdown-it";
 
-const markdown = new MarkdownIt("zero").enable(["list", "emphasis", "link", "newline", "escape"]);
+const markdown = new MarkdownIt("zero").enable(["list", "emphasis", "link", "escape"]);
 markdown.validateLink = () => true;
 const ALLOWED_LINK = /^(?:https:\/\/|mailto:)/i;
+const MAX_LIST_DEPTH = 5;
 
-export const MARKDOWN_EXPECTS = "Markdown whose links start with https:// or mailto:";
+export type BodyFormat = "plain" | "markdown";
+export const MARKDOWN_EXPECTS = `Markdown whose links start with https:// or mailto: and whose lists nest at most ${MAX_LIST_DEPTH} deep`;
 
 const parse = (source: string) => markdown.parse(source, {});
+const hrefOf = (token: Token) => String(token.attrGet("href") ?? "");
 
-export const markdownLinksAllowed = (source: string): boolean =>
-  parse(source).every(
-    (token) =>
-      token.type !== "inline" ||
-      (token.children ?? []).every(
-        (child) =>
-          child.type !== "link_open" || ALLOWED_LINK.test(String(child.attrGet("href") ?? "")),
-      ),
-  );
-
-const inlineText = (token: Token): string => {
+const inlineText = (token: Token) => {
   let text = "";
-  const links: Array<{ href: string; start: number }> = [];
+  const links: Array<{ label: string; href: string }> = [];
+  const open: Array<{ href: string; start: number }> = [];
   for (const child of token.children ?? []) {
-    if (child.type === "text") text += child.content;
-    else if (child.type === "softbreak") text += " ";
+    if (child.type === "text") text += child.content.replace(/[ \t]*\n[ \t]*/g, " ");
     else if (child.type === "hardbreak") text += "\n";
-    else if (child.type === "link_open")
-      links.push({
-        href: markdown.normalizeLinkText(String(child.attrGet("href") ?? "")),
-        start: text.length,
-      });
+    else if (child.type === "link_open") open.push({ href: hrefOf(child), start: text.length });
     else if (child.type === "link_close") {
-      const link = links.pop()!;
+      const link = open.pop()!;
       const label = text.slice(link.start);
+      links.push({ label, href: link.href });
       if (label !== link.href && `mailto:${label}` !== link.href) text += ` (${link.href})`;
     }
   }
-  return text;
+  return { text, links };
 };
+
+const listDepth = (tokens: readonly Token[]) => {
+  let depth = 0;
+  let deepest = 0;
+  for (const token of tokens) {
+    if (token.type === "bullet_list_open" || token.type === "ordered_list_open")
+      deepest = Math.max(deepest, ++depth);
+    else if (token.type === "bullet_list_close" || token.type === "ordered_list_close") depth--;
+  }
+  return deepest;
+};
+
+export const markdownAllowed = (source: string): boolean => {
+  const tokens = parse(source);
+  return (
+    listDepth(tokens) <= MAX_LIST_DEPTH &&
+    tokens.every(
+      (token) =>
+        token.type !== "inline" ||
+        (token.children ?? []).every(
+          (child) => child.type !== "link_open" || ALLOWED_LINK.test(hrefOf(child)),
+        ),
+    )
+  );
+};
+
+export const markdownLinks = (source: string): Array<{ label: string; href: string }> =>
+  parse(source).flatMap((token) => (token.type === "inline" ? inlineText(token).links : []));
 
 const plainText = (tokens: readonly Token[]): string => {
   const lines: string[] = [];
@@ -74,7 +92,7 @@ const plainText = (tokens: readonly Token[]): string => {
     } else if (token.type === "inline") {
       const item = items.at(-1);
       inlineText(token)
-        .split("\n")
+        .text.split("\n")
         .forEach((line, index) => {
           if (index === 0 && item?.marker) {
             lines.push(item.indent + item.marker + line);
@@ -83,13 +101,17 @@ const plainText = (tokens: readonly Token[]): string => {
         });
     }
   }
-  return lines.join("\n");
+  return lines.join("\r\n");
 };
 
-export const markdownBody = (source: string): { body: string; html: string } => {
-  const tokens = parse(source);
+export const formattedBody = (args: {
+  readonly body: string;
+  readonly format?: BodyFormat | undefined;
+}): { body: string; html?: string } => {
+  if (args.format !== "markdown") return { body: args.body };
+  const tokens = parse(args.body);
   return {
     body: plainText(tokens),
-    html: markdown.renderer.render(tokens, markdown.options, {}),
+    html: markdown.renderer.render(tokens, markdown.options, {}).replaceAll("\n", "\r\n"),
   };
 };

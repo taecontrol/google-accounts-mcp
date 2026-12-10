@@ -140,7 +140,13 @@ import {
   updatePlan,
   runChange,
 } from "../google/event-change";
-import { MARKDOWN_EXPECTS, markdownBody, markdownLinksAllowed } from "../google/markdown";
+import {
+  type BodyFormat,
+  formattedBody,
+  MARKDOWN_EXPECTS,
+  markdownAllowed,
+  markdownLinks,
+} from "../google/markdown";
 import {
   bodyBytes,
   MAX_SUBJECT,
@@ -359,10 +365,9 @@ const Subject = Schema.String.check(
   Schema.isMaxLength(MAX_SUBJECT),
   Schema.isPattern(/^[^\p{Cc}]*$/u),
 );
-const BodyFormat = Schema.Literals(["plain", "markdown"]);
 const allowedMarkdown = Schema.makeFilter(
-  (args: { readonly body: string; readonly format?: typeof BodyFormat.Type }) =>
-    args.format !== "markdown" || markdownLinksAllowed(args.body)
+  (args: { readonly body: string; readonly format?: BodyFormat }) =>
+    args.format !== "markdown" || markdownAllowed(args.body)
       ? true
       : { path: ["body"], issue: MARKDOWN_EXPECTS },
 );
@@ -373,7 +378,7 @@ const DraftInput = Schema.Struct({
   bcc: Schema.optionalKey(Mailboxes),
   subject: Schema.optionalKey(Subject),
   body: Schema.String,
-  format: Schema.optionalKey(BodyFormat),
+  format: Schema.optionalKey(Schema.Literals(["plain", "markdown"])),
   attachments: Schema.optionalKey(Attachments),
   reply_to: Schema.optionalKey(GmailId),
   reply_all: Schema.optionalKey(Schema.Boolean),
@@ -409,9 +414,9 @@ const draftMail = (
     ? { to: plan.to, cc: plan.cc, inReplyTo: plan.inReplyTo, references: plan.references }
     : {}),
   subject: plan?.subject ?? args.subject ?? "",
-  ...(args.format === "markdown" ? markdownBody(args.body) : { body: args.body }),
+  ...formattedBody(args),
 });
-const formatNotes = (args: { format?: typeof BodyFormat.Type }): ViewNote[] =>
+const formatNotes = (args: { format?: BodyFormat }): ViewNote[] =>
   args.format === "markdown"
     ? [
         {
@@ -491,7 +496,7 @@ const messagesExpects = {
 };
 
 const draftValues = (
-  args: { body: string; duplicate?: number },
+  args: { body: string; format?: BodyFormat; duplicate?: number },
   mail: Outgoing,
   boxes: ReturnType<typeof draftRecipients>,
   plan?: ReplyPlan,
@@ -525,6 +530,13 @@ const draftValues = (
   values.push(...files);
   values.push(...duplicateValue(args.duplicate));
   values.push({ name: "Body", text: args.body, from: "agent" });
+  const links = args.format === "markdown" ? markdownLinks(args.body) : [];
+  if (links.length)
+    values.push({
+      name: "Link addresses",
+      text: links.map((link) => `${link.label} → ${link.href}`).join("\n"),
+      from: "agent",
+    });
   return values;
 };
 
@@ -544,7 +556,7 @@ const draftExpects = {
 };
 
 const bodyFormatDescription =
-  "`format` is `plain` (the default) or `markdown`. Write each paragraph as one line and let the mail app wrap it; do not break lines by hand. With `markdown`, `body` is Markdown and the mail holds it as formatted HTML, with a plain text copy: separate paragraphs with a blank line, start list items with `- ` or `1. `, and write **bold**, *italic*, and links as [text](https://…) or [text](mailto:…). A line break inside a paragraph becomes a space; end a line with a backslash to keep the break, as between a closing and a name. Links must start with https:// or mailto:. Other Markdown, such as headings, images, quotes, code, tables, and HTML, stays as written text.";
+  "`format` is `plain` (the default) or `markdown`. Write each paragraph as one line and let the mail app wrap it; do not break lines by hand. With `markdown`, `body` is Markdown and the mail holds it as formatted HTML, with a plain text copy: separate paragraphs with a blank line, start list items with `- ` or `1. `, and write **bold**, *italic*, and links as [text](https://…) or [text](mailto:…). A line break inside a paragraph becomes a space; end a line with a backslash to keep the break, as between a closing and a name. Links must start with https:// or mailto:, and lists nest at most 5 deep. Other Markdown, such as headings, quotes, code, tables, and HTML, stays as written text, though a link inside it still works; image syntax gives a link to the image, never an image.";
 const repeatSend =
   "Repeating: a call with the same arguments as a call of the last 7 days is the same call. It never sends a second message. It returns the first call's result with repeat_of, or its pending approval. So when you get no answer or an error that says to try again, call again with exactly the same arguments. Copy them; do not reword the text, because changed text is a new message. When the answer says that the outcome is unknown, do not try another wording: ask the owner to look in Gmail.";
 const deliberateSend =
@@ -1178,7 +1190,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
       to: recipientsExpects,
       cc: mailboxesExpects,
       bcc: mailboxesExpects,
-      body: draftExpects.body,
+      body: "a string",
       duplicate: draftExpects.duplicate,
     },
     defaults: { cc: [], bcc: [], body: "" },

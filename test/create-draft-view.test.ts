@@ -64,7 +64,7 @@ it("shows a new draft's normalized recipients, subject, deliberate copy and body
 
 it("shows the Markdown source as Body and says how the mail holds it", async () => {
   const f = await draftFixture("ask");
-  const body = "**Hola**\n\n- [informe](https://example.com/informe)";
+  const body = "**Hola**\n\n- [informe](https://example.com/informe?a=1&amp;b=2)";
   const pending = await answer(await draftCall(f, { body, format: "markdown" }));
   const props = await page(f, pending.approval as string);
   expect(props.request.notes).toEqual([
@@ -73,10 +73,17 @@ it("shows the Markdown source as Body and says how the mail holds it", async () 
       warning: false,
     },
   ]);
-  expect(props.request.values).toEqual([{ name: "Body", text: body, from: "agent" }]);
+  expect(props.request.values).toEqual([
+    { name: "Body", text: body, from: "agent" },
+    {
+      name: "Link addresses",
+      text: "informe → https://example.com/informe?a=1&b=2",
+      from: "agent",
+    },
+  ]);
   await approve(f, pending.approval as string);
   expect(new TextDecoder().decode(mime(decodedMail().text).parts[1]!.data)).toContain(
-    '<a href="https://example.com/informe">informe</a>',
+    '<a href="https://example.com/informe?a=1&amp;b=2">informe</a>',
   );
 });
 
