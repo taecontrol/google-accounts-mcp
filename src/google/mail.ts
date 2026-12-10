@@ -10,6 +10,7 @@ export type Outgoing = {
   bcc: Mailbox[];
   subject: string;
   body: string;
+  html?: string;
   inReplyTo?: string;
   references?: string;
 };
@@ -155,17 +156,31 @@ export const envelopeLines = (mail: Outgoing): string[] => {
   lines.push("MIME-Version: 1.0");
   return lines;
 };
-export const textPart = (body: string): { headers: string[]; content: string } => ({
-  headers: ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"],
-  content:
-    base64(body)
-      .match(/.{1,76}/g)
-      ?.join("\r\n") ?? "",
-});
-export const messageText = (mail: Outgoing): string => {
-  const part = textPart(mail.body);
-  return [...envelopeLines(mail), ...part.headers, "", part.content, ""].join("\r\n");
+const encodedPart = (type: string, text: string): string[] => [
+  `Content-Type: ${type}; charset=UTF-8`,
+  "Content-Transfer-Encoding: base64",
+  "",
+  base64(text)
+    .match(/.{1,76}/g)
+    ?.join("\r\n") ?? "",
+];
+const bodyEntity = (mail: Pick<Outgoing, "body" | "html">): string[] => {
+  if (mail.html === undefined) return encodedPart("text/plain", mail.body);
+  const boundary = `alternative-${crypto.randomUUID()}`;
+  return [
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    ...encodedPart("text/plain", mail.body),
+    `--${boundary}`,
+    ...encodedPart("text/html", mail.html),
+    `--${boundary}--`,
+  ];
 };
+export const bodyBytes = (mail: Pick<Outgoing, "body" | "html">): number =>
+  utf8.encode(mail.body).byteLength + utf8.encode(mail.html ?? "").byteLength;
+export const messageText = (mail: Outgoing): string =>
+  [...envelopeLines(mail), ...bodyEntity(mail), ""].join("\r\n");
 
 export interface FilePart {
   charset?: string;
@@ -206,16 +221,13 @@ export const fileFields = (file: Pick<FilePart, "filename" | "type">) => ({
 
 export const mixedMessage = (mail: Outgoing, files: ReadonlyArray<FilePart>): Blob => {
   const boundary = `mixed-${crypto.randomUUID()}`;
-  const text = textPart(mail.body);
   const parts: BlobPart[] = [
     [
       ...envelopeLines(mail),
       `Content-Type: multipart/mixed; boundary="${boundary}"`,
       "",
       `--${boundary}`,
-      ...text.headers,
-      "",
-      text.content,
+      ...bodyEntity(mail),
       "",
     ].join("\r\n"),
   ];

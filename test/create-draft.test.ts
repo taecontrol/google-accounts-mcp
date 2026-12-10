@@ -28,6 +28,7 @@ import { google } from "./support/google";
 import { observeStatements } from "./support/db";
 import { callWorker, ORIGIN, testEnv } from "./support/worker";
 import { rpcResult } from "./support/oauth";
+import { mime } from "./support/send";
 
 it("creates one draft with the recipients, subject and unchanged plain text body", async () => {
   const f = await draftFixture();
@@ -64,6 +65,34 @@ it("creates one draft with the recipients, subject and unchanged plain text body
   });
   expect(mail.body).toBe(body);
   expect((await callRows()).map((row) => row.outcome)).toEqual(["success"]);
+});
+
+it("creates a Markdown draft as HTML with a plain text copy, and keeps plain as the default", async () => {
+  const f = await draftFixture();
+  const body = "Hola,\n\n- uno con una línea\n  que sigue\n- [dos](https://example.com/a?b=1&c=2)";
+  await answer(await draftCall(f, { to: ["sam@example.com"], body, format: "markdown" }));
+  const parsed = mime(decodedMail().text);
+  expect(parsed.headers["Content-Type"]).toMatch(/^multipart\/alternative; boundary=/);
+  const [plain, html] = parsed.parts.map((part) => ({
+    type: part.headers["Content-Type"],
+    text: new TextDecoder().decode(part.data),
+  }));
+  expect(plain).toEqual({
+    type: "text/plain; charset=UTF-8",
+    text: "Hola,\n\n- uno con una línea que sigue\n- dos (https://example.com/a?b=1&c=2)",
+  });
+  expect(html).toEqual({
+    type: "text/html; charset=UTF-8",
+    text: '<p>Hola,</p>\n<ul>\n<li>uno con una línea\nque sigue</li>\n<li><a href="https://example.com/a?b=1&amp;c=2">dos</a></li>\n</ul>\n',
+  });
+  const plainRepeat = await answer(await draftCall(f, { body, format: "plain" }));
+  expect(await answer(await draftCall(f, { body }))).toMatchObject({
+    draft: plainRepeat.draft,
+    repeat_of: expect.any(String),
+  });
+  expect(decodedMail().headers["Content-Type"]).toBe("text/plain; charset=UTF-8");
+  expect(decodedMail().body).toBe(body);
+  expect(google.draftCreates).toHaveLength(2);
 });
 
 it.each(["Lunch", "rE: Lunch"])(
@@ -121,6 +150,11 @@ it.each([
   ...["id/path", "id?query", "a.b", "a+b", "é", "id\n", "x".repeat(65), ""].map((reply_to) => [
     { reply_to },
     "reply_to",
+  ]),
+  [{ format: "html" }, "format"],
+  ...["[x](http://example.com)", "[x](javascript:alert(1))", "- [x](/relative)"].map((body) => [
+    { format: "markdown", body },
+    "body",
   ]),
   [{ duplicate: 1 }, "duplicate"],
   [{ duplicate: 2.5 }, "duplicate"],

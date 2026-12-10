@@ -14,6 +14,7 @@ import {
 } from "./support/draft";
 import { google } from "./support/google";
 import { textOf } from "./support/worker";
+import { mime } from "./support/send";
 
 const recipientAddresses = (text: string | undefined) => {
   const parsed = parseAddressList(text ?? "");
@@ -58,6 +59,24 @@ it("shows a new draft's normalized recipients, subject, deliberate copy and body
   ]);
   expect(textOf(await renderPage(props).text())).toContain(
     "The agent wrote the shaded text below.",
+  );
+});
+
+it("shows the Markdown source as Body and says how the mail holds it", async () => {
+  const f = await draftFixture("ask");
+  const body = "**Hola**\n\n- [informe](https://example.com/informe)";
+  const pending = await answer(await draftCall(f, { body, format: "markdown" }));
+  const props = await page(f, pending.approval as string);
+  expect(props.request.notes).toEqual([
+    {
+      text: "The body is Markdown. The mail holds it as formatted HTML, with a plain text copy for mail apps that show no HTML.",
+      warning: false,
+    },
+  ]);
+  expect(props.request.values).toEqual([{ name: "Body", text: body, from: "agent" }]);
+  await approve(f, pending.approval as string);
+  expect(new TextDecoder().decode(mime(decodedMail().text).parts[1]!.data)).toContain(
+    '<a href="https://example.com/informe">informe</a>',
   );
 });
 
