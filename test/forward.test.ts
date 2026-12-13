@@ -286,6 +286,9 @@ it.each([400, 404])(
     google.messageAnswers.set(SOURCE, () => new Response(null, { status }));
     await expectError(await sendCall(f, "forward_message"), "not_found", /No message/);
     expect(await onceRows()).toEqual([]);
+    serveFull();
+    await answer(await sendCall(f, "forward_message"));
+    expect(google.sends).toHaveLength(1);
   },
 );
 
