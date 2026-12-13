@@ -102,7 +102,7 @@ it("does not classify a SERVICE_DISABLED marker on a non-403 response", async ()
   google.draftCreateAnswers.push(() =>
     Response.json({ error: { details: [errorInfo] } }, { status: 400 }),
   );
-  await expectError(await draftCall(f), "google_unavailable", /Google could not complete/);
+  await expectError(await draftCall(f), "message_not_sendable", /Gmail refused this message/);
 });
 
 it("releases the same-call claim after an API refusal so a repeat runs again", async () => {

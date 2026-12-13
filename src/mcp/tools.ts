@@ -43,14 +43,7 @@ import { deleteMessages, messageValues, restoreMessages, trashMessages } from ".
 import { readListedTools } from "../permissions/store";
 import type { CallContext } from "./call";
 import type { Check } from "../once/store";
-import {
-  creating,
-  notSendable,
-  notReadable,
-  tooLarge,
-  ToolFailure,
-  ViewUnavailable,
-} from "./failures";
+import { creating, notReadable, tooLarge, ToolFailure, ViewUnavailable } from "./failures";
 import { GROUP_SERVICE, type Group } from "./groups";
 import { Duplicate, DUPLICATE_EXPECTS, duplicateValue, nextDuplicate } from "./duplicate";
 import { SERVICES, type Service } from "../google/services";
@@ -570,23 +563,19 @@ const unknownSend = (
   const next = nextDuplicate(args.duplicate);
   return `The server does not know whether this mail went out from ${email}. Ask the owner to look in Sent. If it is not there, it may still be in Drafts, and the owner can send it from Gmail. Until ${isoSeconds(until)}, repeating this call does not send it again.${next !== null ? ` Only if the owner says that it is in neither place, call again with duplicate: ${next}${uploadsOf(args.attachments).length ? " and a new upload of each file" : ""}.` : ""}`;
 };
-const sendRefused = (status: number) =>
-  status === 400 ? notSendable(null) : new ToolFailure({ code: "google_unavailable" });
 const composedDraft = (
   send: Send,
   mail: Outgoing,
   items: readonly Item[] | undefined,
   sources: Sources,
   thread?: string,
-  refused?: (status: number) => ToolFailure,
 ) =>
   Effect.gen(function* () {
     if (!items?.length)
-      return createDraft(
-        send,
-        { raw: rawMessage(messageText(mail)), ...(thread ? { thread } : {}) },
-        refused,
-      );
+      return createDraft(send, {
+        raw: rawMessage(messageText(mail)),
+        ...(thread ? { thread } : {}),
+      });
     const files = yield* attachedFiles(items, sources, bodyBytes(mail));
     return uploadDraft(send, {
       message: mixedMessage(mail, files),
@@ -601,7 +590,7 @@ const sendMail = (
   sources: Sources,
   thread?: string,
 ) =>
-  composedDraft(send, mail, items, sources, thread, sendRefused).pipe(
+  composedDraft(send, mail, items, sources, thread).pipe(
     Effect.flatMap((stage) => sendStaged(confirm, stage)),
   );
 const replyExpects =

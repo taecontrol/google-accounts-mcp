@@ -16,12 +16,17 @@ const Draft = Schema.Struct({
   id: Schema.String,
   message: Schema.Struct({ id: Schema.String, threadId: Schema.String }),
 });
+const draftRefused = (status: number) =>
+  status === 413
+    ? messageTooLarge(null)
+    : status === 400
+      ? notSendable(null)
+      : new ToolFailure({ code: "google_unavailable" });
 export const createDraft = (
   send: Send,
   input: { raw: string; thread?: string },
-  refused: (status: number) => ToolFailure = () => new ToolFailure({ code: "google_unavailable" }),
 ): Effect.Effect<CreatedDraft, ToolFailure> =>
-  change(send, "POST", "drafts", Draft, refused, {
+  change(send, "POST", "drafts", Draft, draftRefused, {
     message: { raw: input.raw, ...(input.thread === undefined ? {} : { threadId: input.thread }) },
   }).pipe(
     Effect.map((draft) => ({
@@ -47,12 +52,7 @@ export const uploadDraft = (
     send,
     "drafts?uploadType=multipart",
     Draft,
-    (status) =>
-      status === 413
-        ? messageTooLarge(null)
-        : status === 400
-          ? notSendable(null)
-          : new ToolFailure({ code: "google_unavailable" }),
+    draftRefused,
     body,
     `multipart/related; boundary=${boundary}`,
   ).pipe(

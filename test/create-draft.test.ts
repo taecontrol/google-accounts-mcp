@@ -67,6 +67,16 @@ it("creates one draft with the recipients, subject and unchanged plain text body
   expect((await callRows()).map((row) => row.outcome)).toEqual(["success"]);
 });
 
+it("reports a Gmail refusal when creating a draft without attachments", async () => {
+  const f = await draftFixture();
+  google.draftCreateAnswers.push(() => new Response(null, { status: 400 }));
+  await expectError(
+    await draftCall(f, { to: ["sam@example.com"] }),
+    "message_not_sendable",
+    `Gmail refused this message from ${PERSONAL}. The usual cause is an address that is not valid.`,
+  );
+});
+
 it("creates a Markdown draft as HTML with a plain text copy, and keeps plain as the default", async () => {
   const f = await draftFixture();
   const body = "Hola,\n\n- uno con una línea\n  que sigue\n- [dos](https://example.com/a?b=1&c=2)";
