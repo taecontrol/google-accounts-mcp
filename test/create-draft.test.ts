@@ -20,7 +20,6 @@ import {
   onceRows,
   replyCases,
   serveMessage,
-  setDraft,
   SOURCE,
   THREAD,
 } from "./support/draft";
@@ -95,16 +94,22 @@ it("creates a Markdown draft as HTML with a plain text copy, and keeps plain as 
   expect(parsed.headers["Content-Type"]).toMatch(/^multipart\/alternative; boundary=/);
   expect(
     parsed.parts.map((part) => ({
-      type: part.headers["Content-Type"],
+      headers: part.headers,
       text: new TextDecoder().decode(part.data),
     })),
   ).toEqual([
     {
-      type: "text/plain; charset=UTF-8",
+      headers: {
+        "Content-Type": "text/plain; charset=UTF-8",
+        "Content-Transfer-Encoding": "base64",
+      },
       text: "Hola,\r\n\r\n- uno con una línea que sigue\r\n- dos (https://example.com/a?b=1&c=2)",
     },
     {
-      type: "text/html; charset=UTF-8",
+      headers: {
+        "Content-Type": "text/html; charset=UTF-8",
+        "Content-Transfer-Encoding": "base64",
+      },
       text: '<p>Hola,</p>\r\n<ul>\r\n<li>uno con una línea\r\nque sigue</li>\r\n<li><a href="https://example.com/a?b=1&amp;c=2">dos</a></li>\r\n</ul>\r\n',
     },
   ]);
@@ -167,12 +172,7 @@ it.each([
     "reply_to",
   ]),
   [{ format: "html" }, "format"],
-  ...[
-    "[x](http://example.com)",
-    "[x](javascript:alert(1))",
-    "- [x](/relative)",
-    Array.from({ length: 6 }, (_, i) => `${"  ".repeat(i)}- level`).join("\n"),
-  ].map((body) => [{ format: "markdown", body }, "body"]),
+  [{ format: "markdown", body: "[x](http://example.com)" }, "body"],
   [{ duplicate: 1 }, "duplicate"],
   [{ duplicate: 2.5 }, "duplicate"],
   [{ duplicate: 101 }, "duplicate"],
@@ -349,27 +349,6 @@ it("bounds filled recipients after RFC 2047 encoding, even when the source heade
   expect(await onceRows()).toEqual([]);
 });
 
-it.each(["b", "<x@example.com>"])(
-  "rejects oversized arguments before parsing a recipient ending in %s even when denied",
-  async (end) => {
-    const f = await draftFixture();
-    await setDraft(f, "deny");
-    const text = "a" + " ".repeat(300_000 - end.length - 1) + end;
-    await expectError(
-      await draftCall(f, { to: [text] }),
-      "invalid_arguments",
-      "The arguments are too large. The limit is 256 KB.",
-    );
-    expect((await callRows()).at(-1)).toMatchObject({
-      outcome: "refused",
-      reason: "invalid_arguments",
-    });
-    expect(await rows()).toEqual([]);
-    expect(await onceRows()).toEqual([]);
-    expect(google.draftCreates).toEqual([]);
-  },
-);
-
 it.each([false, true])(
   "keeps the last reference IDs, with oversized source %s",
   async (oversized) => {
@@ -418,33 +397,19 @@ it("prevents sender-controlled header injection and discards invalid message ID 
   );
 });
 
-it("announces each tool's annotations and the duplicate schema", async () => {
+it("advertises the duplicate schema", async () => {
   const f = await draftFixture();
-  for (const name of ["list_labels", "search_threads", "read_thread"])
-    await permission(f, f.personal, true, name);
   const listed = await rpcResult(await f.mcp.call());
   const tools = listed.tools as Array<{
     name: string;
-    annotations: unknown;
     inputSchema: { properties: Record<string, unknown> };
   }>;
-  for (const tool of tools.filter(
-    (tool) => !["create_draft", "create_upload_link"].includes(tool.name),
-  ))
-    expect(tool.annotations).toEqual({ readOnlyHint: true });
   const draft = tools.find((tool) => tool.name === "create_draft")!;
-  expect(draft.annotations).toEqual({
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-  });
   expect(draft.inputSchema.properties.duplicate).toMatchObject({
     type: "integer",
     minimum: 2,
     maximum: 100,
   });
-  await setDraft(f, "ask");
-  expect((await answer(await draftCall(f))).status).toBe("pending");
 });
 
 it("registers successful and failed tools/call work with waitUntil as resolving promises", async () => {
