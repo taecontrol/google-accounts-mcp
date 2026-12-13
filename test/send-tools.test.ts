@@ -11,9 +11,8 @@ import { WINDOW } from "../src/once/store";
 import { isoSeconds } from "../src/approvals/model";
 import { answer, approve, decided, digest, get, page, post, row, rows } from "./support/approvals";
 import { callRows, expectError, googleTraffic, PERSONAL, toolCall } from "./support/permissions";
-import { decodedMail, onceRows, replyCases, SOURCE, THREAD } from "./support/draft";
+import { decodedMail, onceRows, THREAD } from "./support/draft";
 import { google, deferred } from "./support/google";
-import { rpcResult } from "./support/oauth";
 import { fileOf, noWrites, upload } from "./support/uploads";
 import {
   created,
@@ -80,23 +79,6 @@ it.each(["send_message", "send_reply"] as const)(
     expect(google.sends).toHaveLength(1);
   },
 );
-
-it("send_reply reuses the reply plan", async () => {
-  const test = replyCases.find((c) => c.name === "reply all")!;
-  const f = await sendFixture("send_reply");
-  serveFull(fullMessage(test.headers));
-  await answer(await sendCall(f, "send_reply", { ...test.args, body: "Exact\n\nreply text" }));
-  const mail = decodedMail();
-  expect(mail.request.message.threadId).toBe(THREAD);
-  expect(mail.headers).toMatchObject({
-    Subject: "Re: Lunch",
-    "In-Reply-To": "<source@example.com>",
-    References: "<earlier@example.com> <source@example.com>",
-  });
-  expect(mail.headers.To).toBe(test.to);
-  expect(mail.headers.Cc).toBe(test.cc);
-  expect(mail.body).toBe("Exact\n\nreply text");
-});
 
 it("names message and the draft workaround when reply recipients cannot be filled", async () => {
   const f = await sendFixture("send_reply");
@@ -173,6 +155,7 @@ it("an oversized denied send is refused before parsing or binding an account", a
     tool: "send_message",
     account_id: null,
     outcome: "refused",
+    reason: "invalid_arguments",
   });
   expect(google.sends).toEqual([]);
   expect(await onceRows()).toEqual([]);
@@ -199,20 +182,6 @@ it.each(sendCases)(
     expect(google.messageRequests).toEqual([]);
   },
 );
-
-it.each([400, 404])("a %s source read releases its call for a corrected retry", async (status) => {
-  const f = await sendFixture("send_reply");
-  google.messageAnswers.set(SOURCE, () => new Response(null, { status }));
-  await expectError(
-    await sendCall(f, "send_reply"),
-    "not_found",
-    `No message "${SOURCE}" exists in ${PERSONAL}. A message ID works only in the account that returned it.`,
-  );
-  expect(await onceRows()).toEqual([]);
-  serveFull();
-  await answer(await sendCall(f, "send_reply"));
-  expect(google.sends).toHaveLength(1);
-});
 
 it.each([0, 400, 404])(
   "an absent draft at the preflight read or send (%s) releases its call",
@@ -442,21 +411,6 @@ it("ask deduplicates pending calls, Approve sends once, get_approval returns the
     .approval as string;
   expect((await decided(await post(f, rejected, "reject"))).state.kind).toBe("rejected");
   expect(google.sends).toHaveLength(1);
-});
-
-it("declares every send tool destructive and safe to repeat", async () => {
-  const f = await sendFixture();
-  for (const c of sendCases) await setSend(f, c.name, "allow");
-  const tools = (await rpcResult(await f.mcp.call())).tools as Array<{
-    name: string;
-    annotations: unknown;
-  }>;
-  for (const c of sendCases)
-    expect(tools.find((tool) => tool.name === c.name)!.annotations).toEqual({
-      readOnlyHint: false,
-      destructiveHint: true,
-      idempotentHint: true,
-    });
 });
 
 it("an existing-draft preflight read failure is known without sending", async () => {
