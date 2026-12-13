@@ -489,6 +489,22 @@ const messagesExpects = {
   messages: `a list of 1 to ${MAX_ITEMS} different message IDs that read_thread returned`,
 };
 
+const mailHeaderValues = (
+  mail: Pick<Outgoing, "to" | "cc" | "bcc" | "subject">,
+  from: { recipients: "agent" | "gmail"; subject: "agent" | "gmail" },
+): ViewValue[] => {
+  const values: ViewValue[] = [];
+  for (const [name, recipients] of [
+    ["To", mail.to],
+    ["Cc", mail.cc],
+    ["Bcc", mail.bcc],
+  ] as const)
+    if (recipients.length)
+      values.push({ name, text: recipients.map(mailboxText).join(", "), from: from.recipients });
+  if (mail.subject) values.push({ name: "Subject", text: mail.subject, from: from.subject });
+  return values;
+};
+
 const draftValues = (
   args: { body: string; format?: BodyFormat; duplicate?: number },
   mail: Outgoing,
@@ -508,20 +524,13 @@ const draftValues = (
       { name: "Its date", text: viewDate(plan.answered.date), from: "gmail" },
     );
   }
-  for (const [name, recipients] of [
-    ["To", mail.to],
-    ["Cc", mail.cc],
-    ["Bcc", mail.bcc],
-  ] as const)
-    if (recipients.length)
-      values.push({
-        name,
-        text: recipients.map(mailboxText).join(", "),
-        from: plan && !givenRecipients(boxes) ? "gmail" : "agent",
-      });
-  if (mail.subject)
-    values.push({ name: "Subject", text: mail.subject, from: plan ? "gmail" : "agent" });
-  values.push(...files);
+  values.push(
+    ...mailHeaderValues(mail, {
+      recipients: plan && !givenRecipients(boxes) ? "gmail" : "agent",
+      subject: plan ? "gmail" : "agent",
+    }),
+    ...files,
+  );
   values.push(...duplicateValue(args.duplicate));
   values.push({ name: "Body", text: args.body, from: "agent" });
   const links = args.format === "markdown" ? markdownLinks(args.body) : [];
@@ -1198,15 +1207,14 @@ export const TOOLS: ReadonlyArray<Tool> = [
             plan.files.map((file) => file.size),
             bodyBytes({ body: forwardBody(plan.quoted, args.body) }),
           );
-          const mail = draftMail({ body: "", subject: plan.subject }, draftRecipients(args));
-          const recipients = draftValues({ body: "" }, mail, draftRecipients(args)).filter(
-            (v) => v.name !== "Body",
-          );
           return [
             { name: "Forwards a message from", text: plan.original.from, from: "gmail" as const },
             { name: "Its subject", text: plan.original.subject, from: "gmail" as const },
             { name: "Its date", text: viewDate(plan.original.date), from: "gmail" as const },
-            ...recipients.map((v) => (v.name === "Subject" ? { ...v, from: "gmail" as const } : v)),
+            ...mailHeaderValues(
+              { ...draftRecipients(args), subject: plan.subject },
+              { recipients: "agent", subject: "gmail" },
+            ),
             ...fileValues(plan.files),
             ...(plan.omitted
               ? [
