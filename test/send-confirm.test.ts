@@ -141,7 +141,11 @@ it.each(["direct", "approved"])(
     const shown = id ? await digest(f, id) : null;
     const at = Date.now();
     const entered = deferred();
+    let aborted = false;
     google.draftCreateAnswers.push((request) => {
+      request.signal.addEventListener("abort", () => {
+        aborted = true;
+      });
       entered.resolve();
       return never(request);
     });
@@ -161,27 +165,14 @@ it.each(["direct", "approved"])(
     await vi.advanceTimersByTimeAsync(7_000);
     if (id) expect(((await work) as Awaited<ReturnType<typeof page>>).state.kind).toBe("failed");
     else await expectError((await work) as Response, "google_unavailable", leftoverMessage);
+    expect(aborted).toBe(true);
+    expect(google.storedDrafts.has("draft-1")).toBe(true);
     expect(google.sends).toEqual([]);
     expect(google.deletes).toEqual([]);
     expect(await onceRows()).toEqual([]);
     expect((await callRows())[0]!.outcome).toBe("failed");
   },
 );
-
-it("a staging response at 16 seconds leaves no send and a known failure", async () => {
-  const f = await sendFixture();
-  const at = Date.now();
-  google.draftCreateAnswers.push(() => {
-    vi.mocked(Date.now).mockReturnValue(at + 16_000);
-    return created();
-  });
-  await expectError(await sendCall(f), "google_unavailable", /Google could not complete/);
-  expect(google.sends).toEqual([]);
-  expect(google.deletes).toEqual(["draft-1"]);
-  expect(google.storedDrafts.has("draft-1")).toBe(false);
-  expect(await onceRows()).toEqual([]);
-  expect((await callRows())[0]!.outcome).toBe("failed");
-});
 
 it.each([16_000, CALL_DEADLINE])(
   "checks time after the final database read at %s milliseconds and reports any leftover draft",
@@ -209,6 +200,7 @@ it.each([16_000, CALL_DEADLINE])(
     expect(google.deletes).toEqual(elapsed === CALL_DEADLINE ? [] : ["draft-1"]);
     expect(google.storedDrafts.has("draft-1")).toBe(elapsed === CALL_DEADLINE);
     expect(await onceRows()).toEqual([]);
+    expect((await callRows())[0]!.outcome).toBe("failed");
   },
 );
 
@@ -474,41 +466,6 @@ it.each(
   expect(await onceRows()).toEqual([]);
   expect((await callRows()).at(-1)!.outcome).toBe("failed");
   expect(google.sends).toEqual([]);
-});
-
-it("cuts an in-flight staging request at the reserve, releases its row and reports the draft", async () => {
-  const f = await sendFixture();
-  const at = Date.now();
-  const entered = deferred();
-  let aborted = false;
-  const db = observeStatements(
-    env.DB,
-    () => {},
-    (sql) => {
-      if (sql.startsWith("INSERT INTO once")) vi.mocked(Date.now).mockReturnValue(at + 8_000);
-    },
-  );
-  google.draftCreateAnswers.push((request) => {
-    request.signal.addEventListener("abort", () => {
-      aborted = true;
-    });
-    entered.resolve();
-    return never(request);
-  });
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const work = sendCall(f, "send_message", {}, testEnv({ DB: db }));
-  await entered.promise;
-  try {
-    await vi.advanceTimersByTimeAsync(7_000);
-    await expectError(await work, "google_unavailable", leftoverMessage);
-    expect(aborted).toBe(true);
-    expect(google.sends).toEqual([]);
-    expect(await onceRows()).toEqual([]);
-    expect(google.storedDrafts.has("draft-1")).toBe(true);
-  } finally {
-    await vi.advanceTimersByTimeAsync(3_000);
-    await work;
-  }
 });
 
 it("refreshes an existing draft's token before the last check so a deny prevents sending", async () => {
