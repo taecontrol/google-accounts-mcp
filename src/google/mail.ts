@@ -1,7 +1,9 @@
-import { ToolFailure } from "../mcp/failures";
+import { Effect } from "effect";
+import { messageTooLarge, ToolFailure } from "../mcp/failures";
 import { addresses } from "./message";
 
 export const MAX_SUBJECT = 998;
+export const MAX_MAIL_BYTES = 25_000_000;
 const utf8 = new TextEncoder();
 export type Mailbox = { name?: string; address: string; readonly __mailbox: unique symbol };
 export type Outgoing = {
@@ -179,6 +181,13 @@ const bodyEntity = (mail: Pick<Outgoing, "body" | "html">): string[] => {
 };
 export const bodyBytes = (mail: Pick<Outgoing, "body" | "html">): number =>
   utf8.encode(mail.body).byteLength + utf8.encode(mail.html ?? "").byteLength;
+export const checkMailSize = (sizes: Iterable<number>, initialBytes: number) => {
+  let bytes = initialBytes;
+  for (const size of sizes) bytes += size;
+  return bytes > MAX_MAIL_BYTES
+    ? Effect.fail(messageTooLarge({ bytes, limit: MAX_MAIL_BYTES }))
+    : Effect.succeed(bytes);
+};
 export const messageText = (mail: Outgoing): string =>
   [...envelopeLines(mail), ...bodyEntity(mail), ""].join("\r\n");
 

@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vite-plus/test";
 import { HttpResponse } from "msw";
 import "./support/account-checks";
-import { MAX_FORWARD_BYTES, MAX_FORWARD_FILES } from "../src/google/forward";
+import { MAX_FORWARD_FILES } from "../src/google/forward";
+import { MAX_MAIL_BYTES } from "../src/google/mail";
 import { answer, approve, get, page, row } from "./support/approvals";
 import { callRows, expectError, permission } from "./support/permissions";
 import { onceRows, SOURCE, THREAD } from "./support/draft";
@@ -165,7 +166,7 @@ it.each(["size", "count", "actual", "413"])(
     const raw = fullMessage();
     const files = Array.from({ length: kind === "count" ? MAX_FORWARD_FILES + 1 : 1 }, (_, i) => ({
       ...part("application/octet-stream", "", String(i + 1), `file-${i}`),
-      body: { size: kind === "size" ? MAX_FORWARD_BYTES + 1 : 1, attachmentId: `file-${i}` },
+      body: { size: kind === "size" ? MAX_MAIL_BYTES + 1 : 1, attachmentId: `file-${i}` },
     }));
     raw.payload = {
       ...tree("multipart/mixed", [part("text/plain", "Message", "0"), ...files]),
@@ -174,7 +175,7 @@ it.each(["size", "count", "actual", "413"])(
     serveFull(raw);
     google.attachmentAnswers.set("file-0", () =>
       Response.json({
-        data: kind === "actual" ? "A".repeat(4 * Math.ceil((MAX_FORWARD_BYTES + 1) / 3)) : "AA",
+        data: kind === "actual" ? "A".repeat(4 * Math.ceil((MAX_MAIL_BYTES + 1) / 3)) : "AA",
       }),
     );
     if (kind === "413") google.uploadAnswers.push(() => new Response(null, { status: 413 }));
@@ -182,7 +183,7 @@ it.each(["size", "count", "actual", "413"])(
       "---------- Forwarded message ---------\nFrom: Sam <sam@example.com>\nDate: 2026-11-11T09:41:36Z\nSubject: Lunch\nTo: Alex <alex.personal@example.com>, Kim <kim@example.com>\nCc: Jo <jo@example.com>, sam@EXAMPLE.com, ALEX.PERSONAL@EXAMPLE.COM\n\nMessage";
     const total =
       new TextEncoder().encode(quoted).byteLength +
-      (kind === "size" ? MAX_FORWARD_BYTES + 1 : 3 * Math.ceil((MAX_FORWARD_BYTES + 1) / 3));
+      (kind === "size" ? MAX_MAIL_BYTES + 1 : 3 * Math.ceil((MAX_MAIL_BYTES + 1) / 3));
     await expectError(
       await sendCall(f, "forward_message"),
       "message_too_large",
@@ -190,7 +191,7 @@ it.each(["size", "count", "actual", "413"])(
         ? `This message would have ${MAX_FORWARD_FILES + 1} attachments. The limit is ${MAX_FORWARD_FILES}.`
         : kind === "413"
           ? "Gmail refused this message as too large."
-          : `This message would have ${total.toLocaleString("en-US")} bytes of attachments and text. The limit is ${MAX_FORWARD_BYTES.toLocaleString("en-US")} bytes.`,
+          : `This message would have ${total.toLocaleString("en-US")} bytes of attachments and text. The limit is ${MAX_MAIL_BYTES.toLocaleString("en-US")} bytes.`,
     );
     expect(google.sends).toEqual([]);
     expect(await onceRows()).toEqual([]);
@@ -213,7 +214,7 @@ it("a large referenced attachment keeps its length and sampled bytes across enco
   };
   serveFull(raw);
   google.attachmentAnswers.set("large", () => Response.json({ data: "AP_-".repeat(size / 3) }));
-  expect(size).toBeLessThan(MAX_FORWARD_BYTES);
+  expect(size).toBeLessThan(MAX_MAIL_BYTES);
   await answer(await sendCall(f, "forward_message"));
   const decoded = mime(google.uploads[0]!.message);
   expect(decoded.parts[1]!.data).toHaveLength(size);

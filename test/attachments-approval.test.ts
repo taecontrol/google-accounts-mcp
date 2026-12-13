@@ -23,7 +23,7 @@ import { accountTraffic, google, deferred } from "./support/google";
 import { CONTENT, MESSAGE } from "./support/attachment";
 import { created, hold, mime } from "./support/send";
 import { renderPage } from "../src/pages/render";
-import { MAX_FORWARD_BYTES } from "../src/google/forward";
+import { MAX_MAIL_BYTES } from "../src/google/mail";
 import { approvalView, viewDigest } from "../src/approvals/view";
 import { readApproval } from "../src/approvals/store";
 import { readConfig } from "../src/config";
@@ -62,7 +62,7 @@ it.each([
     const f = await attaching("send_message", setting);
     const body = "Hola" + " ".repeat(20);
     const held = "Hola".length + "<p>Hola</p>\r\n".length;
-    const local = await upload(f, new Uint8Array(MAX_FORWARD_BYTES - held + over));
+    const local = await upload(f, new Uint8Array(MAX_MAIL_BYTES - held + over));
     const call = await attachCall(f, [{ upload: local.upload }], { body, format: "markdown" });
     if (over) {
       await expectError(call, "message_too_large", /25,000,001 bytes of attachments and text/);

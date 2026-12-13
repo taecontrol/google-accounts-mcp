@@ -2,13 +2,12 @@ import { Effect, Schema } from "effect";
 import { fileText, filesText, viewDate, type ViewValue } from "../approvals/model";
 import { findAttachment, partBytes } from "../google/attachment";
 import { shorten } from "../google/bounds";
-import { MAX_FORWARD_BYTES } from "../google/forward";
 import { REQUESTS_AT_ONCE } from "../google/get";
 import { GmailId } from "../google/gmail";
-import { fileFields, type FilePart } from "../google/mail";
+import { checkMailSize, fileFields, MAX_MAIL_BYTES, type FilePart } from "../google/mail";
 import { normalizeEmail } from "../email";
 import { parseUploadId } from "../uploads/store";
-import { messageTooLarge, ToolFailure, uploadNotAvailable } from "./failures";
+import { ToolFailure, uploadNotAvailable } from "./failures";
 import { TOOLS, type Sources } from "./tools";
 
 export const MAX_ATTACHMENTS = 100;
@@ -47,13 +46,6 @@ export const uploadsOf = (items: readonly Item[] | undefined): readonly string[]
   (items ?? []).flatMap((item) => ("upload" in item ? [item.upload] : []));
 export const attachingTools = () =>
   TOOLS.filter((tool) => tool.kind === "account" && tool.uploads).map((tool) => tool.name);
-export const checkAttachedSize = (sizes: Iterable<number>, textBytes: number) => {
-  let bytes = textBytes;
-  for (const size of sizes) bytes += size;
-  return bytes > MAX_FORWARD_BYTES
-    ? Effect.fail(messageTooLarge({ bytes, limit: MAX_FORWARD_BYTES }))
-    : Effect.void;
-};
 type Planned = {
   filename: string;
   type: string;
@@ -166,7 +158,7 @@ export const attachedFiles = (
 ): Effect.Effect<readonly FilePart[], ToolFailure> =>
   Effect.gen(function* () {
     const files = yield* plan(items, sources);
-    yield* checkAttachedSize(
+    yield* checkMailSize(
       files.map((file) => file.size),
       textBytes,
     );
@@ -183,11 +175,11 @@ export const attachedFiles = (
           })),
         ),
     );
-    yield* checkAttachedSize(
+    yield* checkMailSize(
       parts.map((file) => file.bytes.byteLength),
       textBytes,
     );
     return parts;
   });
-export const attachmentsDescription = `\`attachments\` is an optional list of at most ${MAX_ATTACHMENTS} files. An item is \`{ account, message, attachment }\`, which copies an attachment that read_thread listed for a message, from any account you can use; the file goes from Gmail into this mail and never appears in a result. It needs the owner's setting for get_attachment on that account. Or an item is \`{ upload }\`, which names a local file by the \`upload\` ID that the link of create_upload_link answered. An upload goes into one message: repeating this call with the same arguments is safe, and once the mail exists any other call needs a new upload. The attachments and the text together can have at most 25 MB.`;
+export const attachmentsDescription = `\`attachments\` is an optional list of at most ${MAX_ATTACHMENTS} files. An item is \`{ account, message, attachment }\`, which copies an attachment that read_thread listed for a message, from any account you can use; the file goes from Gmail into this mail and never appears in a result. It needs the owner's setting for get_attachment on that account. Or an item is \`{ upload }\`, which names a local file by the \`upload\` ID that the link of create_upload_link answered. An upload goes into one message: repeating this call with the same arguments is safe, and once the mail exists any other call needs a new upload. The attachments and the text together can have at most ${MAX_MAIL_BYTES / 1_000_000} MB.`;
 export const attachmentsExpect = `a list of at most ${MAX_ATTACHMENTS} files, each { account, message, attachment } or { upload }, with no repeated upload`;

@@ -46,7 +46,6 @@ import type { Check } from "../once/store";
 import {
   creating,
   notSendable,
-  messageTooLarge,
   notReadable,
   tooLarge,
   ToolFailure,
@@ -149,6 +148,8 @@ import {
 } from "../google/markdown";
 import {
   bodyBytes,
+  checkMailSize,
+  MAX_MAIL_BYTES,
   MAX_SUBJECT,
   mailboxText,
   messageText,
@@ -169,7 +170,7 @@ import {
   unfold,
 } from "../google/bounds";
 import { sendExisting, sendStaged } from "../google/send";
-import { forwardFiles, forwardPlan, MAX_FORWARD_FILES, MAX_FORWARD_BYTES } from "../google/forward";
+import { forwardFiles, forwardPlan, MAX_FORWARD_FILES } from "../google/forward";
 import { addresses, header, readMessage, attachmentParts, otherParts } from "../google/message";
 import { DESCRIPTION_EXPECTS } from "../google/event-write";
 import {
@@ -1174,7 +1175,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
     permissionDescription:
       "Forward a message, with its text and its attachments, to the addresses the agent gives. It cannot be taken back.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-    description: `Forwards a message's original text and every attachment, including inline images, as plain text with files. A sent message cannot be taken back. \`account\` is the address of an account that list_accounts returns. \`message\` is a message ID from read_thread for this account, 1 to 64 letters, digits, hyphens, or underscores. \`to\` is a required non-empty list of mailboxes, each an address or Name <address>; \`cc\` and \`bcc\` are optional lists. \`body\` is an optional plain text note before the forwarded text, empty by default. The forward stays in the original's thread in this account and adds Fwd: to its subject when needed. The limit is ${MAX_FORWARD_BYTES.toLocaleString("en-US")} bytes of attachments and text, and ${MAX_FORWARD_FILES} attachments. The original's text must fit ${PAGE_BODY_BYTES.toLocaleString("en-US")} bytes of body, ${MAX_TEXT.toLocaleString("en-US")} characters, and ${MAX_BODY_PARTS} body parts that Gmail gives apart; if it cannot be forwarded whole, nothing is sent. Parts that are neither plain/HTML text nor attachments are omitted, such as a calendar invitation without a file name or attachment ID. It needs only forward_message's setting. \`duplicate\` is an optional whole number from 2 to 100 for a deliberate copy. The result has account, message, and thread, the IDs of the sent message and its thread.\n\n${repeatSend}${deliberateSend}\n\nWith ask, a send that cannot be built appears on the owner's page, not in your answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of sending; get_approval returns the result after the owner approves.`,
+    description: `Forwards a message's original text and every attachment, including inline images, as plain text with files. A sent message cannot be taken back. \`account\` is the address of an account that list_accounts returns. \`message\` is a message ID from read_thread for this account, 1 to 64 letters, digits, hyphens, or underscores. \`to\` is a required non-empty list of mailboxes, each an address or Name <address>; \`cc\` and \`bcc\` are optional lists. \`body\` is an optional plain text note before the forwarded text, empty by default. The forward stays in the original's thread in this account and adds Fwd: to its subject when needed. The limit is ${MAX_MAIL_BYTES.toLocaleString("en-US")} bytes of attachments and text, and ${MAX_FORWARD_FILES} attachments. The original's text must fit ${PAGE_BODY_BYTES.toLocaleString("en-US")} bytes of body, ${MAX_TEXT.toLocaleString("en-US")} characters, and ${MAX_BODY_PARTS} body parts that Gmail gives apart; if it cannot be forwarded whole, nothing is sent. Parts that are neither plain/HTML text nor attachments are omitted, such as a calendar invitation without a file name or attachment ID. It needs only forward_message's setting. \`duplicate\` is an optional whole number from 2 to 100 for a deliberate copy. The result has account, message, and thread, the IDs of the sent message and its thread.\n\n${repeatSend}${deliberateSend}\n\nWith ask, a send that cannot be built appears on the owner's page, not in your answer. When the owner sets this tool to ask, it returns a pending approval with a link instead of sending; get_approval returns the result after the owner approves.`,
     input: Schema.Struct({
       account: DraftInput.fields.account,
       message: GmailId,
@@ -1204,11 +1205,10 @@ export const TOOLS: ReadonlyArray<Tool> = [
           const plan = yield* forwardPlan(send, args.message);
           if (plan.files.length > MAX_FORWARD_FILES)
             return yield* Effect.fail(new ViewUnavailable());
-          const bytes =
-            new TextEncoder().encode(forwardBody(plan.quoted, args.body)).byteLength +
-            plan.files.reduce((n, f) => n + f.size, 0);
-          if (bytes > MAX_FORWARD_BYTES)
-            return yield* Effect.fail(messageTooLarge({ bytes, limit: MAX_FORWARD_BYTES }));
+          yield* checkMailSize(
+            plan.files.map((file) => file.size),
+            bodyBytes({ body: forwardBody(plan.quoted, args.body) }),
+          );
           const mail = draftMail({ body: "", subject: plan.subject }, draftRecipients(args));
           const recipients = draftValues({ body: "" }, mail, draftRecipients(args)).filter(
             (v) => v.name !== "Body",
@@ -1243,12 +1243,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
       Effect.gen(function* () {
         const plan = yield* forwardPlan(send, args.message);
         const body = forwardBody(plan.quoted, args.body);
-        const files = yield* forwardFiles(
-          send,
-          args.message,
-          plan,
-          new TextEncoder().encode(body).byteLength,
-        );
+        const files = yield* forwardFiles(send, args.message, plan, bodyBytes({ body }));
         const message = mixedMessage(
           draftMail({ body, subject: plan.subject }, draftRecipients(args)),
           files,
@@ -1914,8 +1909,7 @@ With ask, a call that cannot be shown appears on the owner's page without Approv
     name: "create_upload_link",
     label: "Create upload link",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-    description:
-      "Gives a link that takes one local file, so that create_draft, send_message, or send_reply can attach it to mail. It needs a client that can read the owner's local files and send an HTTP request, such as Claude Code. It takes no input and returns `url` and `expires_at`. Send the file with one PUT request to `url` followed by the file's name, with the file's bytes as the body and its media type in the Content-Type header. With curl: `curl -sS -T <path> -H 'Content-Type: <media type>' '<url>'`. `url` ends with a slash, so curl adds the file's name itself. The answer to that request is JSON with `upload`, the ID of the stored file, and the name, type, and size that the server stored; check them against the file. Only that answer gives the ID. Then name the file as `{ \"upload\": \"<upload>\" }` in `attachments`. A link takes one file of at most 25 MB, once. The link, and a file that no call has used, end at `expires_at`. One upload attaches to one message; for another message, ask for another link. Never put a file's content into a tool argument. If the answer is a sign-in page and not JSON, the owner has not opened `/uploads/*` in Cloudflare Access yet; tell the owner. It returns tool_not_allowed when the owner has not allowed any tool that attaches files.",
+    description: `Gives a link that takes one local file, so that create_draft, send_message, or send_reply can attach it to mail. It needs a client that can read the owner's local files and send an HTTP request, such as Claude Code. It takes no input and returns \`url\` and \`expires_at\`. Send the file with one PUT request to \`url\` followed by the file's name, with the file's bytes as the body and its media type in the Content-Type header. With curl: \`curl -sS -T <path> -H 'Content-Type: <media type>' '<url>'\`. \`url\` ends with a slash, so curl adds the file's name itself. The answer to that request is JSON with \`upload\`, the ID of the stored file, and the name, type, and size that the server stored; check them against the file. Only that answer gives the ID. Then name the file as \`{ "upload": "<upload>" }\` in \`attachments\`. A link takes one file of at most ${MAX_MAIL_BYTES / 1_000_000} MB, once. The link, and a file that no call has used, end at \`expires_at\`. One upload attaches to one message; for another message, ask for another link. Never put a file's content into a tool argument. If the answer is a sign-in page and not JSON, the owner has not opened \`/uploads/*\` in Cloudflare Access yet; tell the owner. It returns tool_not_allowed when the owner has not allowed any tool that attaches files.`,
     run: (ctx) =>
       Effect.gen(function* () {
         const listed = yield* readListedTools(
