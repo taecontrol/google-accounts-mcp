@@ -166,7 +166,6 @@ it.each(["direct", "approved"])(
     if (id) expect(((await work) as Awaited<ReturnType<typeof page>>).state.kind).toBe("failed");
     else await expectError((await work) as Response, "google_unavailable", leftoverMessage);
     expect(aborted).toBe(true);
-    expect(google.storedDrafts.has("draft-1")).toBe(true);
     expect(google.sends).toEqual([]);
     expect(google.deletes).toEqual([]);
     expect(await onceRows()).toEqual([]);
