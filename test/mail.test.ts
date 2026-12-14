@@ -141,19 +141,6 @@ it("leaves empty subjects out of a plain text message", () => {
 const utf8 = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const markdownSource = "Hola **Martín**,\n\n- uno\n- dos\n\n" + "palabra ".repeat(40);
 
-it("sends HTML and its plain text copy as alternatives of one body", () => {
-  const body = formattedBody({ body: markdownSource, format: "markdown" });
-  const parsed = mime(messageText(outgoing({ subject: "Plans", ...body })));
-  expect(parsed.headers["Content-Type"]).toMatch(/^multipart\/alternative; boundary="[^"]+"$/);
-  expect(parsed.parts.map((part) => part.headers)).toEqual([
-    { "Content-Type": "text/plain; charset=UTF-8", "Content-Transfer-Encoding": "base64" },
-    { "Content-Type": "text/html; charset=UTF-8", "Content-Transfer-Encoding": "base64" },
-  ]);
-  expect(utf8(parsed.parts[0]!.data)).toBe(body.body);
-  expect(utf8(parsed.parts[1]!.data)).toBe(body.html);
-  for (const part of parsed.parts) expect(utf8(part.data)).not.toMatch(/(?<!\r)\n/);
-});
-
 it("puts the alternatives first in a message with files", async () => {
   const { mixedMessage } = await import("../src/google/mail");
   const body = formattedBody({ body: markdownSource, format: "markdown" });

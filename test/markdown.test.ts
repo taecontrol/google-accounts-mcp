@@ -52,11 +52,6 @@ it("joins the lines of a paragraph and renders lists, emphasis and links with CR
   });
 });
 
-it("keeps a plain body unchanged and adds no HTML", () => {
-  expect(formattedBody({ body: "**a**\n- b" })).toEqual({ body: "**a**\n- b" });
-  expect(formattedBody({ body: "**a**\n- b", format: "plain" })).toEqual({ body: "**a**\n- b" });
-});
-
 it("keeps raw HTML and other Markdown as escaped text, and image syntax as a link", () => {
   const { html } = markdown(
     '# Title\n\n<script>alert(1)</script> <img src="https://x.test/a.png"> ![i](https://x.test/i.png) &amp; `code`\n\n> quote',

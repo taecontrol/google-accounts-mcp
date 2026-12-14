@@ -3,7 +3,7 @@ import { expect, it, vi } from "vite-plus/test";
 import "./support/account-checks";
 import { renderPage } from "../src/pages/render";
 import { answer, approve, decided, digest, page, post } from "./support/approvals";
-import { decodedMail, SOURCE } from "./support/draft";
+import { decodedMail, SOURCE, THREAD } from "./support/draft";
 import { google } from "./support/google";
 import { fullMessage, mime, sendCall, sendFixture, serveFull } from "./support/send";
 import { part, tree } from "./support/thread";
@@ -133,6 +133,7 @@ it("the reply view and run use the same plan with Gmail recipients before the ag
   expect(decodedMail().headers.Cc).toBe(props.request.values[4]!.text);
   expect(decodedMail().body).toBe(props.request.values.at(-1)!.text);
   const mail = decodedMail();
+  expect(mail.request.message.threadId).toBe(THREAD);
   expect(mail.entries.map(([name]) => name).sort()).toEqual(
     [
       "To",

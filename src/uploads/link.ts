@@ -2,9 +2,8 @@ import { Effect, Result } from "effect";
 import { readConfig } from "../config";
 import type { GatedEnv } from "../owner/gate";
 import { isoSeconds } from "../approvals/model";
-import { MAX_FORWARD_BYTES } from "../google/forward";
 import { charsetOf } from "../google/attachment";
-import { fileFields } from "../google/mail";
+import { fileFields, MAX_MAIL_BYTES } from "../google/mail";
 import { liveLink, isUuid, storeFile } from "./store";
 
 export const UPLOAD_PATH = "/uploads/";
@@ -26,7 +25,7 @@ const tooLarge = () =>
   json(
     413,
     "upload_too_large",
-    `The file is larger than the limit of ${MAX_FORWARD_BYTES.toLocaleString("en-US")} bytes.`,
+    `The file is larger than the limit of ${MAX_MAIL_BYTES.toLocaleString("en-US")} bytes.`,
   );
 const filenameOf = (raw: string): string | null => {
   try {
@@ -88,8 +87,8 @@ export const withUploadLink =
           `Send the file's bytes as the body of the PUT request, not as a form. With curl: curl -T <path> '${request.url}'.`,
         );
       const length = request.headers.get("Content-Length");
-      const capacity = length === null ? MAX_FORWARD_BYTES : Number(length);
-      if (!Number.isSafeInteger(capacity) || capacity < 0 || capacity > MAX_FORWARD_BYTES)
+      const capacity = length === null ? MAX_MAIL_BYTES : Number(length);
+      if (!Number.isSafeInteger(capacity) || capacity < 0 || capacity > MAX_MAIL_BYTES)
         return tooLarge();
       const buffer = new Uint8Array(capacity);
       let size = 0;

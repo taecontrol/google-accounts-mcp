@@ -214,7 +214,11 @@ it.each([400, 403, 429])(
   async (status) => {
     const f = await draftFixture();
     google.draftCreateAnswers.push(() => new Response(null, { status }));
-    await expectError(await draftCall(f), "google_unavailable", /Google could not complete/);
+    await expectError(
+      await draftCall(f),
+      status === 400 ? "message_not_sendable" : "google_unavailable",
+      status === 400 ? /Gmail refused this message/ : /Google could not complete/,
+    );
     expect(await onceRows()).toEqual([]);
     await answer(await draftCall(f));
     expect(google.draftCreates).toHaveLength(2);

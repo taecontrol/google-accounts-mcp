@@ -13,9 +13,8 @@ import {
 } from "./message";
 import { BodyBudget, textOf } from "./thread";
 import { charsetOf, partBytes } from "./attachment";
-import { fileFields, type FilePart } from "./mail";
+import { checkMailSize, fileFields, type FilePart } from "./mail";
 
-export const MAX_FORWARD_BYTES = 25_000_000;
 export const MAX_FORWARD_FILES = 100;
 export type ForwardPlan = {
   thread: string;
@@ -79,16 +78,15 @@ export const forwardFiles = (
       return yield* Effect.fail(
         messageTooLarge({ attachments: plan.files.length, limit: MAX_FORWARD_FILES }),
       );
-    const expected = textBytes + plan.files.reduce((sum, file) => sum + file.size, 0);
-    if (expected > MAX_FORWARD_BYTES)
-      return yield* Effect.fail(messageTooLarge({ bytes: expected, limit: MAX_FORWARD_BYTES }));
+    yield* checkMailSize(
+      plan.files.map((file) => file.size),
+      textBytes,
+    );
     let size = textBytes;
     const files: FilePart[] = [];
     for (const file of plan.files) {
       const bytes = yield* partBytes(send, message, file.part);
-      size += bytes.byteLength;
-      if (size > MAX_FORWARD_BYTES)
-        return yield* Effect.fail(messageTooLarge({ bytes: size, limit: MAX_FORWARD_BYTES }));
+      size = yield* checkMailSize([bytes.byteLength], size);
       const charset = charsetOf(header(file.part.headers, "Content-Type"));
       files.push({
         filename: file.filename,

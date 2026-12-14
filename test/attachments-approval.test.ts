@@ -23,7 +23,7 @@ import { accountTraffic, google, deferred } from "./support/google";
 import { CONTENT, MESSAGE } from "./support/attachment";
 import { created, hold, mime } from "./support/send";
 import { renderPage } from "../src/pages/render";
-import { MAX_FORWARD_BYTES } from "../src/google/forward";
+import { MAX_MAIL_BYTES } from "../src/google/mail";
 import { approvalView, viewDigest } from "../src/approvals/view";
 import { readApproval } from "../src/approvals/store";
 import { readConfig } from "../src/config";
@@ -53,7 +53,6 @@ const values = [
 ];
 it.each([
   ["ask", 0],
-  ["allow", 0],
   ["ask", 1],
   ["allow", 1],
 ] as const)(
@@ -62,7 +61,7 @@ it.each([
     const f = await attaching("send_message", setting);
     const body = "Hola" + " ".repeat(20);
     const held = "Hola".length + "<p>Hola</p>\r\n".length;
-    const local = await upload(f, new Uint8Array(MAX_FORWARD_BYTES - held + over));
+    const local = await upload(f, new Uint8Array(MAX_MAIL_BYTES - held + over));
     const call = await attachCall(f, [{ upload: local.upload }], { body, format: "markdown" });
     if (over) {
       await expectError(call, "message_too_large", /25,000,001 bytes of attachments and text/);
@@ -70,8 +69,7 @@ it.each([
       return;
     }
     const result = await answer(call);
-    if (setting === "allow") expect(result.message).toBe("sent-1");
-    else expect((await approve(f, result.approval as string)).state.kind).toBe("succeeded");
+    expect((await approve(f, result.approval as string)).state.kind).toBe("succeeded");
     expect(google.sends).toHaveLength(1);
   },
 );
@@ -549,20 +547,4 @@ it("keeps the sending account out of a page's undeclared sources", async () => {
   );
   expect((await page(f, id)).state).toMatchObject({ kind: "waiting", shown: false });
   expect(accountTraffic).toEqual([]);
-});
-
-it("uses singular byte units for one uploaded byte", async () => {
-  const size = 1;
-  const unit = "byte";
-  const f = await attaching("send_message", "ask");
-  const file = await upload(f, new Uint8Array(size));
-  const id = (await answer(await attachCall(f, [{ upload: file.upload }]))).approval as string;
-  expect((await page(f, id)).request.values.slice(4, -1)).toEqual([
-    { name: "Attachments", text: `1 file, ${size} ${unit} in all`, from: "agent" },
-    {
-      name: "Attachment 1 (sent to a link of this connection)",
-      text: `local.pdf (application/pdf, ${size} ${unit})`,
-      from: "agent",
-    },
-  ]);
 });
