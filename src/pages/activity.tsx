@@ -683,10 +683,10 @@ function Details({ record: r }: { readonly record: ActivityRecord }) {
     ...(decided ? [["Decided", decided] as [string, React.ReactNode]] : []),
     ...(r.linkUsedOn
       ? [
-          ["Download link", `Used on ${r.linkUsedOn}. Each link gives its file once.`] as [
-            string,
-            React.ReactNode,
-          ],
+          [
+            "Link",
+            `The download link was used on ${r.linkUsedOn}. A link gives its file once.`,
+          ] as [string, React.ReactNode],
         ]
       : []),
   ];

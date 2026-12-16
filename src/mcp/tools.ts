@@ -1035,6 +1035,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
             size: found.size,
           },
           { bytes, filename: found.filename, type: found.type, charset: found.charset },
+          account.email,
         );
       }),
   }),

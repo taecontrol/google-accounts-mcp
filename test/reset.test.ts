@@ -213,7 +213,7 @@ it("deletes the previous owner's rows only under its own state and generation", 
       "INSERT INTO uploads (id,link,generation,connection_id,expires_at,file) VALUES ('reset-upload','reset-link',2,'reset-connection',?1,'sealed-reference')",
     ).bind(NOW + 1000),
     env.DB.prepare(
-      "INSERT INTO downloads (link_hash,generation,connection_id,call_id,expires_at,file) VALUES ('reset-link-hash',2,'reset-connection',1,?1,'sealed-reference')",
+      "INSERT INTO downloads (link_hash,generation,connection_id,account_id,approved,call_id,expires_at,file) VALUES ('reset-link-hash',2,'reset-connection','reset-account',0,1,?1,'sealed-reference')",
     ).bind(NOW + 1000),
   ]);
   for (const table of OWNER_TABLES) expect(await tableRows(table), table).not.toEqual([]);

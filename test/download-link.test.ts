@@ -6,7 +6,10 @@ import { readActivity } from "../src/activity/store";
 import { readOwner } from "../src/owner/owner";
 import { Effect } from "effect";
 import { failingKv } from "./support/db";
-import { callRows } from "./support/permissions";
+import { callRows, permission } from "./support/permissions";
+import { google } from "./support/google";
+import { askingAttachment, filePart, MESSAGE } from "./support/attachment";
+import { approve } from "./support/approvals";
 import { ORIGIN, OWNER_EMAIL, testEnv } from "./support/worker";
 import {
   allowedAttachment,
@@ -152,4 +155,71 @@ it("issues no link to Claude Code, which gets the file in the answer", async () 
   const out = await blocks(await download(f));
   expect(JSON.parse((out.content[0] as { text: string }).text)).not.toHaveProperty("download");
   expect(await downloads()).toEqual([]);
+});
+
+const setting = (
+  f: Awaited<ReturnType<typeof allowedAttachment>>,
+  value: "allow" | "ask" | "deny",
+) =>
+  f.mcp.browser.post(`/connections/${f.connection.id}/permissions`, {
+    account: f.personal.id,
+    tool: "get_attachment",
+    setting: value,
+  });
+
+it.each(["ask", "deny", "remove"] as const)(
+  "ends a link issued without approval when the owner changes access by %s",
+  async (change) => {
+    const { f, url } = await linked();
+    if (change === "remove")
+      expect(await (await f.mcp.browser.post(`/accounts/${f.personal.id}/remove`)).json()).toEqual({
+        outcome: "ok",
+      });
+    else expect(await (await setting(f, change)).json()).toEqual({ outcome: "ok" });
+    expect((await fetchLink(url)).status).toBe(404);
+    expect((await callRows())[0]!.link_used_at).toBeNull();
+  },
+);
+
+it("issues no link when the owner sets the tool to ask while Gmail answers", async () => {
+  const f = await allowedAttachment();
+  const raw = serveAttachment();
+  google.messageAnswers.set(MESSAGE, async () => {
+    expect(await (await setting(f, "ask")).json()).toEqual({ outcome: "ok" });
+    return Response.json(raw);
+  });
+  await fileError(await download(f, {}, null), "server_unavailable", /./);
+  expect(await downloads()).toEqual([]);
+});
+
+it("keeps an approved link while the tool asks, and ends it when the tool is not allowed", async () => {
+  const kept = await askingAttachment();
+  await approve(kept, kept.id);
+  const first = linkOf(
+    await blocks(await kept.mcp.namedCall("get_approval", { approval: kept.id }, null)),
+  );
+  const second = linkOf(
+    await blocks(await kept.mcp.namedCall("get_approval", { approval: kept.id }, null)),
+  );
+  expect((await fetchLink(first)).status).toBe(200);
+  await permission(kept, kept.personal, false, "get_attachment");
+  expect((await fetchLink(second)).status).toBe(404);
+});
+
+it("records each collected link on the get_approval call that issued it", async () => {
+  const f = await askingAttachment(filePart());
+  await approve(f, f.id);
+  const collect = async () =>
+    linkOf(await blocks(await f.mcp.namedCall("get_approval", { approval: f.id }, null)));
+  const first = await collect();
+  const second = await collect();
+  vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2030, 10, 9, 12, 1));
+  expect((await fetchLink(first)).status).toBe(200);
+  vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2030, 10, 9, 12, 2));
+  expect((await fetchLink(second)).status).toBe(200);
+  expect((await callRows()).map((row) => [row.tool, row.link_used_at])).toEqual([
+    ["get_attachment", null],
+    ["get_approval", Date.UTC(2030, 10, 9, 12, 1)],
+    ["get_approval", Date.UTC(2030, 10, 9, 12, 2)],
+  ]);
 });
