@@ -17,6 +17,7 @@ const OWNER_TABLES = [
   "approvals",
   "once",
   "uploads",
+  "downloads",
 ];
 
 export const resetPlan = (row: { state: OwnerState; generation: number }): ResetPlan => {

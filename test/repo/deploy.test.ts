@@ -24,6 +24,7 @@ const SERVER: Record<string, number> = {
   "/.well-known/oauth-authorization-server": 200,
   "/oauth/token": 405,
   "/uploads/": 404,
+  "/downloads/": 404,
 };
 const ok = (stdout = ""): Run => ({ code: 0, stdout, stderr: "" });
 
@@ -232,12 +233,10 @@ it("names the missing Bypass application when Access answers /mcp", async () => 
   expect(run.logs).toContain("Cloudflare Access covers /mcp: add it to the Bypass application.");
 });
 
-it("names the missing Bypass path for uploads too", async () => {
-  const run = fake({ statuses: { "/uploads/": 302 } });
+it.each(["/uploads/", "/downloads/"])("names the missing Bypass path %s too", async (path) => {
+  const run = fake({ statuses: { [path]: 302 } });
   expect(await deploy([HOST], run.io)).toBe(false);
-  expect(run.logs).toContain(
-    "Cloudflare Access covers /uploads/: add it to the Bypass application.",
-  );
+  expect(run.logs).toContain(`Cloudflare Access covers ${path}: add it to the Bypass application.`);
 });
 
 it("tells the deployer to run again when a new Worker's migrations fail", async () => {

@@ -2,8 +2,9 @@ import { Effect } from "effect";
 import { type CallContext } from "../mcp/call";
 import { getFile } from "../files/store";
 import { WithFile } from "../mcp/file";
+import type { CallId } from "../calls/store";
 import { ToolFailure } from "../mcp/failures";
-import { parseApprovalId, isoSeconds } from "./model";
+import { parseApprovalId, isoSeconds, RESULT_LIFETIME } from "./model";
 import { readApproval } from "./store";
 import { openResult } from "./text";
 export const PENDING_MESSAGE =
@@ -56,7 +57,11 @@ export const getApproval = (ctx: CallContext, args: Record<string, unknown> | un
                 "The owner approved the call and the file is not ready yet. Call get_approval again in one minute.",
             };
           const value = { status: row.outcome, result: payload.result };
-          return new WithFile(value, file);
+          return new WithFile(value, file, {
+            ref: payload.file,
+            until: row.decidedAt + RESULT_LIFETIME,
+            call: row.call as CallId,
+          });
         }
         return { status: row.outcome, ...payload };
       }

@@ -35,11 +35,6 @@ export const failures = {
     label: "Attachment too large",
     message: () => "The attachment is too large.",
   },
-  attachment_not_readable: {
-    outcome: "refused",
-    label: "Attachment not readable by this client",
-    message: () => "This client cannot read the attachment.",
-  },
   not_found: {
     outcome: "refused",
     label: "Item not found in the account",
@@ -183,11 +178,6 @@ export const tooLarge = (file: FileInfo, limit: number): ToolFailure =>
     file: { filename: file.filename, type: file.type, size: file.size },
     limit,
   });
-export const notReadable = (file: FileInfo): ToolFailure =>
-  new ToolFailure({
-    code: "attachment_not_readable",
-    file: { filename: file.filename, type: file.type, size: file.size },
-  });
 export const uploadNotAvailable = (id: string): ToolFailure =>
   new ToolFailure({ code: "upload_not_available", about: { input: id, email: "" } });
 export const uploadNotReady = (): ToolFailure => new ToolFailure({ code: "upload_not_ready" });
@@ -215,14 +205,10 @@ type FailureData = {
       limit?: never;
     }
   | { code: "attachment_too_large"; file: FileInfo; limit: number }
-  | { code: "attachment_not_readable"; file: FileInfo; limit?: never }
   | {
       code: Exclude<
         keyof typeof failures,
-        | "attachment_too_large"
-        | "attachment_not_readable"
-        | "account_missing_access"
-        | "api_not_enabled"
+        "attachment_too_large" | "account_missing_access" | "api_not_enabled"
       >;
       file?: never;
       limit?: never;
@@ -317,12 +303,9 @@ export function classify(
     (failure.unknown || when.aborted || (when.approved && failure.code === "server_unavailable"));
   const filename = failure.file?.filename ? JSON.stringify(failure.file.filename) : "(no name)";
   const fileMessage =
-    failure.file &&
-    (failure.code === "attachment_too_large"
+    failure.code === "attachment_too_large"
       ? `The attachment ${filename} has ${failure.file.size.toLocaleString("en-US")} bytes. The limit is ${failure.limit.toLocaleString("en-US")} bytes.`
-      : failure.code === "attachment_not_readable"
-        ? `This client cannot read ${filename} (type ${JSON.stringify(failure.file.type)}). The owner can open it with Claude Code.`
-        : null);
+      : null;
   const message =
     failure.code === "google_unavailable" &&
     failure.unknown &&

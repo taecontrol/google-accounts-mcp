@@ -67,7 +67,7 @@ export async function deploy(args: readonly string[], io: Io): Promise<boolean> 
     io.log(`- Google OAuth client redirect URI: https://${host}/google/callback`);
     io.log(`- Access application with an Allow policy for your email: ${host}`);
     io.log(`- Access application with a Bypass policy for everyone: ${host}/mcp,`);
-    io.log(`  ${host}/oauth/*, ${host}/.well-known/*, and ${host}/uploads/*`);
+    io.log(`  ${host}/oauth/*, ${host}/.well-known/*, ${host}/uploads/*, and ${host}/downloads/*`);
   }
   const secrets = await collectSecrets(
     CONFIG_NAMES.filter((name) => !present.includes(name)),
@@ -189,6 +189,7 @@ async function checkServer(host: string, io: Io): Promise<boolean> {
     { path: "/.well-known/oauth-authorization-server", ...exactly(200) },
     { path: "/oauth/token", ...refused },
     { path: "/uploads/", ...refused },
+    { path: "/downloads/", ...refused },
   ];
   for (const { path, label, ok } of checks) {
     let status = 0;

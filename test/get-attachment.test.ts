@@ -21,10 +21,13 @@ import {
   download,
   fileError,
   filePart,
+  linkBytes,
+  linkOf,
   MESSAGE,
   metadata,
   resourceBytes,
   serveAttachment,
+  fetchLink,
 } from "./support/attachment";
 
 it("returns bounded metadata in order and exact PDF, PNG, text and binary resources to Claude Code", async () => {
@@ -275,49 +278,49 @@ it("recognizes an OAuth-verified Claude Code connection without relying on a sta
   expect(google.messageRequests).toHaveLength(otherReaders.length);
 });
 
-it("refuses PDF before fetching bytes when a ChatGPT connection states claude-code", async () => {
+it("gives a ChatGPT connection that states claude-code a download link, not the file", async () => {
   const f = await allowedAttachment(clients[2]);
   serveAttachment({ ...filePart(), body: { size: CONTENT.length, attachmentId: "chatgpt-pdf" } });
   google.attachmentAnswers.set("chatgpt-pdf", () =>
     Response.json({ size: CONTENT.length, data: Buffer.from(CONTENT).toString("base64url") }),
   );
-  await fileError(
-    await download(f, {}, "claude-code"),
-    "attachment_not_readable",
-    'This client cannot read "menu.pdf" (type "application/pdf"). The owner can open it with Claude Code.',
-  );
+  const out = await blocks(await download(f, {}, "claude-code"));
+  expect(out.content).toHaveLength(1);
+  expect(await linkBytes(out)).toEqual(CONTENT);
   expect(google.messageRequests).toEqual([`${MESSAGES_URL}/${MESSAGE}?format=full`]);
-  expect(google.attachmentRequests).toEqual([]);
+  expect(google.attachmentRequests).toHaveLength(1);
 });
 
 it("treats a non-string client name in an older request as unnamed on a Claude connection", async () => {
   const f = await allowedAttachment();
   serveAttachment();
-  await fileError(
+  const out = await blocks(
     await f.mcp.call("tools/call", undefined, {
       name: "get_attachment",
       arguments: { account: PERSONAL, message: MESSAGE, attachment: "2" },
       _meta: { "io.modelcontextprotocol/clientInfo": { name: 27, version: "1" } },
     }),
-    "attachment_not_readable",
-    /This client cannot read "menu.pdf"/,
   );
+  expect(out.content).toHaveLength(1);
+  expect(await linkBytes(out)).toEqual(CONTENT);
 });
 
-it.each(otherReaders)(
-  "refuses PDF before fetching bytes for $label on a Claude connection",
-  async (reader) => {
-    const f = await allowedAttachment();
-    serveAttachment({ ...filePart(), body: { size: 8, attachmentId: "do-not-fetch" } });
-    await fileError(
-      await fromReader(f, reader),
-      "attachment_not_readable",
-      'This client cannot read "menu.pdf" (type "application/pdf"). The owner can open it with Claude Code.',
-    );
-    expect(google.messageRequests).toHaveLength(1);
-    expect(google.attachmentRequests).toEqual([]);
-  },
-);
+it.each(otherReaders)("gives a PDF to $label on a Claude connection as a link", async (reader) => {
+  const f = await allowedAttachment();
+  serveAttachment();
+  const out = await blocks(await fromReader(f, reader));
+  expect(metadata(out)).toEqual({
+    account: PERSONAL,
+    message: MESSAGE,
+    attachment: "2",
+    filename: "menu.pdf",
+    type: "application/pdf",
+    size: CONTENT.length,
+    download: { url: linkOf(out), expires_at: expect.any(String) },
+  });
+  expect(out.content).toHaveLength(1);
+  expect(await linkBytes(out)).toEqual(CONTENT);
+});
 
 it("refuses an oversized unreadable type for its size before checking the caller's formats", async () => {
   const f = await allowedAttachment();
@@ -331,19 +334,13 @@ it("refuses an oversized unreadable type for its size before checking the caller
 });
 
 it.each(["image/svg+xml", "image/heic", "application/x-text"])(
-  "refuses unsupported type %s before fetching bytes",
+  "gives type %s only as a link, with no inline part",
   async (type) => {
     const f = await allowedAttachment();
-    serveAttachment({ ...filePart(type), body: { size: 8, attachmentId: "do-not-fetch" } });
-    google.attachmentAnswers.set("do-not-fetch", () =>
-      Response.json({ size: CONTENT.length, data: Buffer.from(CONTENT).toString("base64url") }),
-    );
-    await fileError(
-      await download(f, {}, "Anthropic/ClaudeAI"),
-      "attachment_not_readable",
-      `This client cannot read "menu.pdf" (type "${type}"). The owner can open it with Claude Code.`,
-    );
-    expect(google.attachmentRequests).toEqual([]);
+    serveAttachment(filePart(type));
+    const out = await blocks(await download(f, {}, "Anthropic/ClaudeAI"));
+    expect(out.content).toHaveLength(1);
+    expect(await linkBytes(out)).toEqual(CONTENT);
   },
 );
 
@@ -359,6 +356,7 @@ it("renders the four image types with lower-case media types and text for named,
     serveAttachment(filePart(type, "image"));
     const out = await blocks(await fromReader(f, reader));
     expect(out.isError).toBeUndefined();
+    linkOf(out);
     expect(out.content).toHaveLength(2);
     expect(out.content[1]).toEqual({
       type: "image",
@@ -412,13 +410,11 @@ it("decodes UTF-8 or the declared charset, respecting control bytes, quotes and 
       ...file,
       headers: contentType === null ? [] : [{ name: "cOnTeNt-TyPe", value: contentType }],
     });
-    if (expected === null)
-      await fileError(
-        await download(f, {}, null),
-        "attachment_not_readable",
-        /This client cannot read "notes.txt"/,
-      );
-    else
+    if (expected === null) {
+      const out = await blocks(await download(f, {}, null));
+      expect(out.content).toHaveLength(1);
+      expect(await linkBytes(out)).toEqual(bytes);
+    } else
       expect((await blocks(await download(f, {}, null))).content[1]).toEqual({
         type: "text",
         text: expected,
@@ -428,13 +424,14 @@ it("decodes UTF-8 or the declared charset, respecting control bytes, quotes and 
   expect(google.attachmentRequests).toEqual([]);
 });
 
-it("escapes sender-controlled error fields, handles no name and audits both refusals", async () => {
+it("serves sender-controlled names and types safely, handles no name and audits both calls", async () => {
   const f = await allowedAttachment();
-  serveAttachment(filePart('application/x-"bad\ntype', 'bad"\nfile'));
-  await fileError(
-    await download(f, {}, null),
-    "attachment_not_readable",
-    'This client cannot read "bad\\"\\nfile" (type "application/x-\\"bad\\ntype"). The owner can open it with Claude Code.',
+  serveAttachment(filePart('application/x-"bad\ntype', "bad\"\n(file)*'ñ"));
+  const response = await fetchLink(linkOf(await blocks(await download(f, {}, null))));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
+  expect(response.headers.get("Content-Disposition")).toBe(
+    "attachment; filename*=UTF-8''bad%22%0A%28file%29%2A%27%C3%B1",
   );
   serveAttachment({
     ...filePart("application/pdf", ""),
@@ -445,7 +442,7 @@ it("escapes sender-controlled error fields, handles no name and audits both refu
     "attachment_too_large",
     "The attachment (no name) has 12,000,001 bytes. The limit is 12,000,000 bytes.",
   );
-  expect((await callRows()).map((r) => r.outcome)).toEqual(["refused", "refused"]);
+  expect((await callRows()).map((r) => r.outcome)).toEqual(["success", "refused"]);
 });
 
 it("maps missing messages and positions and missing attachment bytes to not_found", async () => {

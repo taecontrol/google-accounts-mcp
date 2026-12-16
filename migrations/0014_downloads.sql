@@ -1,0 +1,14 @@
+-- downloads holds single-use links to one attachment file for one live connection until expires_at.
+-- link_hash is the SHA-256 of the link's secret, so a read of this table cannot use a link.
+-- file is a sealed reference to encrypted bytes. The GET that uses a link deletes its row.
+-- calls.link_used_at records when a link that the call issued was used.
+CREATE TABLE downloads (
+  link_hash TEXT PRIMARY KEY NOT NULL,
+  generation INTEGER NOT NULL,
+  connection_id TEXT NOT NULL,
+  call_id INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  file TEXT NOT NULL
+) STRICT;
+CREATE INDEX downloads_expiry ON downloads(expires_at);
+ALTER TABLE calls ADD COLUMN link_used_at INTEGER;

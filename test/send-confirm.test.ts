@@ -10,7 +10,7 @@ import { allowedAccountStatement, decodeAllowedAccount } from "../src/accounts/s
 import { readConfig } from "../src/config";
 import { parseConnectionId } from "../src/connections/model";
 import { executeAccount, CALL_DEADLINE, SEND_RESERVE, type CallContext } from "../src/mcp/call";
-import { notReadable, tooLarge, ToolFailure } from "../src/mcp/failures";
+import { tooLarge, ToolFailure } from "../src/mcp/failures";
 import { TOOLS } from "../src/mcp/tools";
 import { normalizeEmail } from "../src/email";
 import { readOwner } from "../src/owner/owner";
@@ -285,7 +285,7 @@ const context = async (f: Awaited<ReturnType<typeof sendFixture>>): Promise<Call
   return {
     db: env.DB,
     files: env.FILES_KV,
-    reader: "later",
+    reader: { client: null },
     config: config.success,
     owner: { generation: owner.generation, email: owner.email! },
     connection: { connectionId: parseConnectionId(f.connection.id)!, app: f.connection.app },
@@ -539,7 +539,7 @@ it.each(["send_draft", "send_message"] as const)(
   },
 );
 
-it.each(["attachment_too_large", "attachment_not_readable"] as const)(
+it.each(["attachment_too_large"] as const)(
   "preserves the fields of a released %s failure and drops unknown",
   async (code) => {
     const f = await sendFixture();
@@ -552,7 +552,7 @@ it.each(["attachment_too_large", "attachment_not_readable"] as const)(
       "gmail",
     );
     const file = { filename: "report.pdf", type: "application/pdf", size: 1_000 };
-    const original = code === "attachment_too_large" ? tooLarge(file, 500) : notReadable(file);
+    const original = tooLarge(file, 500);
     const data: ConstructorParameters<typeof ToolFailure>[0] = original;
     const failure = new ToolFailure({ ...data, unknown: true });
     const broken: typeof tool = { ...tool, create: () => Effect.fail(failure) };
@@ -565,7 +565,7 @@ it.each(["attachment_too_large", "attachment_not_readable"] as const)(
       Effect.void,
     ).catch((error: unknown) => error);
     expect(released).toMatchObject({ code, file, released: true });
-    if (code === "attachment_too_large") expect(released).toHaveProperty("limit", 500);
+    expect(released).toHaveProperty("limit", 500);
     expect(released).not.toHaveProperty("unknown");
     expect(await onceRows()).toEqual([]);
   },

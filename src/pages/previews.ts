@@ -1002,6 +1002,7 @@ const activityRecord = (
     time: activityTime(at),
     approval:
       outcome === "pending" ? { id: approvalBase.id, state: "waiting", decidedOn: null } : null,
+    linkUsedOn: null,
   };
 };
 const activityRecords: ReadonlyArray<import("../activity/store").ActivityRecord> = [
@@ -1039,7 +1040,11 @@ const activityRecords: ReadonlyArray<import("../activity/store").ActivityRecord>
   activityRecord(90, "refused", null, -1),
   activityRecord(89, "success", "get_approval", -1),
   activityRecord(88, "success", "create_upload_link", -1),
-  activityRecord(87, "success", "list_labels", 4, 3),
+
+  {
+    ...activityRecord(87, "success", "get_attachment", 4, 3),
+    linkUsedOn: "Fri, Nov 13, 2026 at 03:12 UTC",
+  },
   {
     ...activityRecord(86, "refused", "change_labels", 4, 4),
     reason: "You set a tool to Not allowed while it waited",

@@ -681,6 +681,14 @@ function Details({ record: r }: { readonly record: ActivityRecord }) {
     ],
     ["Arrived", r.time.full],
     ...(decided ? [["Decided", decided] as [string, React.ReactNode]] : []),
+    ...(r.linkUsedOn
+      ? [
+          ["Download link", `Used on ${r.linkUsedOn}. Each link gives its file once.`] as [
+            string,
+            React.ReactNode,
+          ],
+        ]
+      : []),
   ];
   return (
     <div className="pb-5 md:pl-27">

@@ -14,7 +14,7 @@ type Fetch = (
 
 function refuse(request: Request, page: Page): Response {
   const path = new URL(request.url).pathname;
-  if (path.startsWith("/uploads/"))
+  if (path.startsWith("/uploads/") || path.startsWith("/downloads/"))
     return Response.json(
       {
         code: "server_unavailable",
