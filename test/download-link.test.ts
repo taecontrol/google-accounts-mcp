@@ -6,7 +6,8 @@ import { readActivity } from "../src/activity/store";
 import { readOwner } from "../src/owner/owner";
 import { Effect } from "effect";
 import { failingKv } from "./support/db";
-import { callRows, permission } from "./support/permissions";
+import { seedAccount } from "./support/accounts";
+import { callRows, permission, PERSONAL } from "./support/permissions";
 import { google } from "./support/google";
 import { askingAttachment, filePart, MESSAGE } from "./support/attachment";
 import { approve } from "./support/approvals";
@@ -206,7 +207,7 @@ it("keeps an approved link while the tool asks, and ends it when the tool is not
   expect((await fetchLink(second)).status).toBe(404);
 });
 
-it("records each collected link on the get_approval call that issued it", async () => {
+it("records an approved file's link uses on its get_attachment call, under its account", async () => {
   const f = await askingAttachment(filePart());
   await approve(f, f.id);
   const collect = async () =>
@@ -218,8 +219,45 @@ it("records each collected link on the get_approval call that issued it", async 
   vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2030, 10, 9, 12, 2));
   expect((await fetchLink(second)).status).toBe(200);
   expect((await callRows()).map((row) => [row.tool, row.link_used_at])).toEqual([
-    ["get_attachment", null],
-    ["get_approval", Date.UTC(2030, 10, 9, 12, 1)],
-    ["get_approval", Date.UTC(2030, 10, 9, 12, 2)],
+    ["get_attachment", Date.UTC(2030, 10, 9, 12, 2)],
+    ["get_approval", null],
+    ["get_approval", null],
   ]);
+  vi.restoreAllMocks();
+  const owner = await Effect.runPromise(readOwner(env.DB));
+  const activity = await Effect.runPromise(
+    readActivity(
+      env.DB,
+      { generation: owner.generation, email: OWNER_EMAIL as never },
+      { filter: { kind: "account", id: f.personal.id as never }, before: null },
+      Date.now(),
+    ),
+  );
+  expect(activity.records.map((record) => [record.tool?.name, record.linkUsedOn])).toEqual([
+    ["get_attachment", "Sat, Nov 9, 2030 at 12:02 UTC"],
+  ]);
+});
+
+it("issues no link when the owner sets the tool to ask while Gmail answers, with another account still allowed", async () => {
+  const f = await allowedAttachment();
+  await permission(f, f.northwind, true, "get_attachment");
+  const raw = serveAttachment();
+  google.messageAnswers.set(MESSAGE, async () => {
+    expect(await (await setting(f, "ask")).json()).toEqual({ outcome: "ok" });
+    return Response.json(raw);
+  });
+  await fileError(await download(f, {}, null), "server_unavailable", /./);
+  expect(await downloads()).toEqual([]);
+});
+
+it("gives links for an account that the owner removed and connected again", async () => {
+  const f = await allowedAttachment();
+  expect(await (await f.mcp.browser.post(`/accounts/${f.personal.id}/remove`)).json()).toEqual({
+    outcome: "ok",
+  });
+  const again = await seedAccount({ name: "Personal", email: PERSONAL });
+  await permission(f, again, true, "get_attachment");
+  serveAttachment();
+  const out = await blocks(await download(f, {}, null));
+  expect((await fetchLink(linkOf(out))).status).toBe(200);
 });

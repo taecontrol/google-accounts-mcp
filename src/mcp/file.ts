@@ -15,7 +15,11 @@ export class WithFile {
     readonly value: unknown,
     readonly file: FileData,
     readonly account: string,
-    readonly kept: { readonly ref: FileRef; readonly until: number } | null = null,
+    readonly kept: {
+      readonly ref: FileRef;
+      readonly until: number;
+      readonly call: CallId;
+    } | null = null,
   ) {}
 }
 export type Reader = { client: string | null };
@@ -65,7 +69,7 @@ export const contentOf = async (
       },
     ];
   const created = await Effect.runPromise(
-    createDownload(ctx, call, value.account, value.kept ?? { file }),
+    createDownload(ctx, value.kept?.call ?? call, value.account, value.kept ?? { file }),
   ).catch(() => null);
   if (!created) throw new ToolFailure({ code: "server_unavailable" });
   const download = {

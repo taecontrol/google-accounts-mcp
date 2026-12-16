@@ -685,7 +685,7 @@ function Details({ record: r }: { readonly record: ActivityRecord }) {
       ? [
           [
             "Link",
-            `The download link was used on ${r.linkUsedOn}. A link gives its file once.`,
+            `A download link from this call was last used on ${r.linkUsedOn}. A link gives its file once.`,
           ] as [string, React.ReactNode],
         ]
       : []),

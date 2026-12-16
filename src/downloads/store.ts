@@ -14,9 +14,9 @@ export type DownloadSource =
   | { readonly ref: FileRef; readonly until: number };
 type LinkContext = { db: D1Database; files: KVNamespace; config: Config; owner: Owner };
 const permitted = (row: { connection: string; account: string; approved: string }, now: string) =>
-  `EXISTS (SELECT 1 FROM permissions p JOIN accounts a ON a.id = p.account_id JOIN connections c ON c.id = p.connection_id
+  `EXISTS (SELECT 1 FROM permissions p JOIN accounts pa ON pa.id = p.account_id JOIN connections c ON c.id = p.connection_id
   WHERE p.connection_id = ${row.connection} AND p.account_id = ${row.account} AND p.tool = 'get_attachment'
-  AND (p.ask = 0 OR ${row.approved} = 1) AND a.state = 'live' AND a.generation = ?2 AND c.generation = ?2
+  AND (p.ask = 0 OR ${row.approved} = 1) AND pa.state = 'live' AND pa.generation = ?2 AND c.generation = ?2
   AND ${activeWhere({ now, ownerEmail: "?4" })})`;
 const usable = () =>
   `link_hash = ?1 AND generation = ?2 AND expires_at > ?3 AND ${permitted({ connection: "downloads.connection_id", account: "downloads.account_id", approved: "downloads.approved" }, "?3")}`;
@@ -47,8 +47,9 @@ export const createDownload = (
       const sealed = await seal(ctx.config.tokenKey, context(link), JSON.stringify(ref));
       const row = await ctx.db
         .prepare(`INSERT INTO downloads (link_hash,generation,connection_id,account_id,approved,call_id,expires_at,file)
-      SELECT ?1,?2,?5,a.id,?6,?7,?8,?9 FROM accounts a WHERE a.email = ?10 AND a.generation = ?2
-      AND ?8 > ?3 AND ${permitted({ connection: "?5", account: "a.id", approved: "?6" }, "?3")} RETURNING link_hash`)
+      SELECT ?1,?2,?5,owner_account.id,?6,?7,?8,?9 FROM accounts owner_account
+      WHERE owner_account.email = ?10 AND owner_account.generation = ?2 AND owner_account.state = 'live'
+      AND ?8 > ?3 AND ${permitted({ connection: "?5", account: "owner_account.id", approved: "?6" }, "?3")} RETURNING link_hash`)
         .bind(
           await hashOf(link),
           ctx.owner.generation,

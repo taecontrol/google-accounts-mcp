@@ -234,7 +234,7 @@ it.each(["application/pdf", "text/plain"])(
 );
 
 it.each(clients.filter((client) => !client.app.startsWith("claude")))(
-  "gives a $label connection's approved PDF as a link to the stored file, marking the collecting call",
+  "gives a $label connection's approved PDF as a link to the stored file, marking the approved call",
   async (client) => {
     const f = await askingAttachment(
       { ...filePart(), body: { size: 8, attachmentId: "fetched" } },
@@ -254,8 +254,8 @@ it.each(clients.filter((client) => !client.app.startsWith("claude")))(
       link_used_at: number | null;
     }>();
     expect(calls.results).toEqual([
-      { tool: "get_attachment", link_used_at: null },
-      { tool: "get_approval", link_used_at: expect.any(Number) },
+      { tool: "get_attachment", link_used_at: expect.any(Number) },
+      { tool: "get_approval", link_used_at: null },
     ]);
   },
 );
