@@ -15,6 +15,7 @@ const OWNER_TABLES = [
   "approvals",
   "once",
   "uploads",
+  "downloads",
 ];
 
 let persistTo = "";

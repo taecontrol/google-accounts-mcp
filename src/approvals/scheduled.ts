@@ -1,4 +1,5 @@
 import { cleanupUploadsStatement } from "../uploads/store";
+import { cleanupDownloadsStatement } from "../downloads/store";
 import { Effect, Result } from "effect";
 import { readConfig } from "../config";
 import { isLocked, readOwner } from "../owner/owner";
@@ -25,4 +26,5 @@ export async function scheduled(_event: ScheduledController, env: Env) {
   );
   await cleanupStatement(env.DB, Date.now()).run();
   await cleanupUploadsStatement(env.DB, Date.now()).run();
+  await cleanupDownloadsStatement(env.DB, Date.now()).run();
 }

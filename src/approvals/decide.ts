@@ -236,10 +236,7 @@ export const decide = (
           ...deps,
           connection: { connectionId: approval.connection.id, app: approval.connection.app },
           now: Date.now,
-          reader:
-            approval.connection.app === "claude-code" || approval.connection.app === "claude-hosted"
-              ? "later"
-              : { client: null },
+          reader: { client: null },
           waitUntil: () => {},
         };
         let outcome: "success" | "failed" | "unknown" = "success";

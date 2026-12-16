@@ -11,6 +11,8 @@ import {
 } from "./attachments";
 import { createLink } from "../uploads/store";
 import { UPLOAD_PATH } from "../uploads/link";
+import { DOWNLOAD_PATH } from "../downloads/link";
+import { DOWNLOAD_LIFETIME } from "../downloads/store";
 import type { Tool as McpTool } from "@modelcontextprotocol/server";
 import {
   fileText,
@@ -27,7 +29,7 @@ import type { Unavailable } from "../db";
 import { accountMessage } from "../accounts/model";
 import { listVisibleAccounts } from "../accounts/store";
 import { findAttachment, partBytes } from "../google/attachment";
-import { MAX_ATTACHMENT_BYTES, WithFile, type Takes } from "./file";
+import { MAX_ATTACHMENT_BYTES, WithFile } from "./file";
 import { BodyBudget, LIMIT, placeOf, readThread, textOf } from "../google/thread";
 import { GmailId, listLabels, MAX_ITEMS, searchThreads, threadSummary } from "../google/gmail";
 import {
@@ -43,7 +45,7 @@ import { deleteMessages, messageValues, restoreMessages, trashMessages } from ".
 import { readListedTools } from "../permissions/store";
 import type { CallContext } from "./call";
 import type { Check } from "../once/store";
-import { creating, notReadable, tooLarge, ToolFailure, ViewUnavailable } from "./failures";
+import { creating, tooLarge, ToolFailure, ViewUnavailable } from "./failures";
 import { GROUP_SERVICE, type Group } from "./groups";
 import { Duplicate, DUPLICATE_EXPECTS, duplicateValue, nextDuplicate } from "./duplicate";
 import { SERVICES, type Service } from "../google/services";
@@ -179,7 +181,6 @@ type AccountExecution<A, S> =
         send: Send,
         account: { email: string },
         args: A,
-        takes: Takes,
         context: { confirm: Confirm; approved: ReadonlyArray<ViewValue> | null },
       ) => Effect.Effect<unknown, ToolFailure>;
       create?: never;
@@ -983,8 +984,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
     permissionDescription:
       "Download a file attached to a message of this account, or copy it into mail that this connection writes from any account.",
     annotations: { readOnlyHint: true },
-    description:
-      "Returns one attachment of a message of one Google account. `account` is the address of an account that list_accounts returns. `message` is a message ID and `attachment` an attachment ID that read_thread returned for that account; both work only in that account. The result has two parts. The first is JSON with the account, the message, the attachment, and the file's name, media type, and size in bytes. The second is the file. In Claude Code the file comes as an embedded resource of any type: Claude Code saves it to disk and gives its path. In other clients an image (PNG, JPEG, GIF, or WebP) comes as an image and a text file as text, and any other file, such as a PDF, returns attachment_not_readable: tell the owner that Claude Code can open it. An attachment larger than 12 MB returns attachment_too_large with its size. Downloading changes nothing in Gmail. When the owner sets this tool to ask, it returns a pending approval with a link instead of the file; get_approval returns the file after the owner approves, for one hour.",
+    description: `Returns one attachment of a message of one Google account. \`account\` is the address of an account that list_accounts returns. \`message\` is a message ID and \`attachment\` an attachment ID that read_thread returned for that account; both work only in that account. The first part of the result is JSON with the account, the message, the attachment, and the file's name, media type, and size in bytes. In Claude Code a second part holds the file as an embedded resource of any type: Claude Code saves it to disk and gives its path. In other clients the JSON also has \`download\`, with \`url\` and \`expires_at\`: get the file with one GET request to \`url\`, for example \`curl -fsS -o <path> '<url>'\`. The answer has the file's bytes, its media type in Content-Type, and its name in Content-Disposition. A link gives its file once, before \`expires_at\` (${DOWNLOAD_LIFETIME / 60_000} minutes), while this connection is active; for another copy, call this tool again. An image (PNG, JPEG, GIF, or WebP) also comes as an image and a text file as text in a second part. If the answer to the link is a sign-in page and not the file, the owner has not opened \`${DOWNLOAD_PATH}*\` in Cloudflare Access yet; tell the owner. An attachment larger than 12 MB returns attachment_too_large with its size. Downloading changes nothing in Gmail. When the owner sets this tool to ask, it returns a pending approval with a link instead of the file; get_approval returns the file after the owner approves, for one hour.`,
     input: Schema.Struct({
       account: Schema.String,
       message: GmailId,
@@ -1015,12 +1015,11 @@ export const TOOLS: ReadonlyArray<Tool> = [
           ];
         }),
     },
-    run: (send, account, args, takes) =>
+    run: (send, account, args) =>
       Effect.gen(function* () {
         const found = yield* findAttachment(send, args);
         if (found.size > MAX_ATTACHMENT_BYTES)
           return yield* Effect.fail(tooLarge(found, MAX_ATTACHMENT_BYTES));
-        if (!takes(found.type)) return yield* Effect.fail(notReadable(found));
         const bytes = yield* partBytes(send, args.message, found.part);
         if (bytes.byteLength > MAX_ATTACHMENT_BYTES)
           return yield* Effect.fail(
@@ -1036,6 +1035,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
             size: found.size,
           },
           { bytes, filename: found.filename, type: found.type, charset: found.charset },
+          account.email,
         );
       }),
   }),
@@ -1679,7 +1679,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
           Effect.flatMap((found) => invitationValues(found, args)),
         ),
     },
-    run: (send, account, args, _takes, approval) =>
+    run: (send, account, args, approval) =>
       runChange(respondPlan(send, { ...args, account: account.email }), approval),
   }),
   accountTool({
@@ -1719,7 +1719,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
           Effect.map((plan) => plan.values),
         ),
     },
-    run: (send, account, args, _takes, approval) =>
+    run: (send, account, args, approval) =>
       runChange(updatePlan(send, { ...args, account: account.email }), approval),
   }),
   accountTool({
@@ -1748,7 +1748,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
           Effect.map((plan) => plan.values),
         ),
     },
-    run: (send, account, args, _takes, approval) =>
+    run: (send, account, args, approval) =>
       runChange(deletePlan(send, { ...args, account: account.email }), approval),
   }),
   accountTool({
@@ -1838,7 +1838,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
       joiner: "from",
       values: (args) => Effect.succeed([{ name: "With", text: args.to, from: "agent" }]),
     },
-    run: (_send, account, args, _takes, { confirm }) =>
+    run: (_send, account, args, { confirm }) =>
       confirm.check.pipe(
         Effect.flatMap((sending) => openDirectMessage(sending, account.email, args)),
       ),
@@ -1898,7 +1898,7 @@ With ask, a call that cannot be shown appears on the owner's page without Approv
       required: ["approval"],
     },
     description:
-      "Returns the state of a call that waits for the owner's approval, and the call's result once the owner approved it. `approval` is the approval ID from the pending answer. Call it after the owner tells you that they decided. It answers at once and never waits for the owner. When the approved call returns a file, the answer has a second part with the file, in the form that get_attachment describes. The status running can also mean that the owner approved and the file is not ready yet. A client that cannot read the file gets attachment_not_readable, and the file stays for the rest of its hour.",
+      "Returns the state of a call that waits for the owner's approval, and the call's result once the owner approved it. `approval` is the approval ID from the pending answer. Call it after the owner tells you that they decided. It answers at once and never waits for the owner. When the approved call returns a file, the answer carries the file in the form that get_attachment describes, with a new download link at each call. The status running can also mean that the owner approved and the file is not ready yet.",
     run: (ctx, args) => getApproval(ctx, args),
   },
   {

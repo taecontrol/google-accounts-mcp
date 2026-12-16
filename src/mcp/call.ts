@@ -65,7 +65,7 @@ import {
   type Sources,
   type Uploaded,
 } from "./tools";
-import { contentOf, takes, type Reader } from "./file";
+import { contentOf, type Reader } from "./file";
 import { NOT_CREATED } from "../google/event-write";
 import { identityOf, type Identity } from "../once/identity";
 import { take, settle, release, confirm as confirmOnce, WINDOW, type Repeat } from "../once/store";
@@ -344,7 +344,7 @@ export async function executeAccount(
       };
       const result = await Effect.runPromise(
         Effect.result(
-          tool.run(guarded, { email: allowed.credential.email }, args, takes(ctx.reader), {
+          tool.run(guarded, { email: allowed.credential.email }, args, {
             confirm,
             approved,
           }),
@@ -795,7 +795,7 @@ export async function runCall(
           }
         }
       }
-      result = { content: contentOf(value, ctx.reader) };
+      result = { content: await contentOf(ctx, id, value) };
     }
   } catch (error) {
     const classified = classify(

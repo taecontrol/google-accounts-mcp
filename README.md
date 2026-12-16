@@ -32,7 +32,7 @@ Set up these first, with your hostname in place of `<host>`:
 
 - **Two Cloudflare Access self-hosted applications** on `<host>`, both with managed OAuth turned off:
   1. One for the whole hostname, with an Allow policy for your email address only.
-  2. One for `/mcp`, `/oauth/*`, `/.well-known/*`, and `/uploads/*`, with a Bypass policy for everyone. Agent clients and file uploads call these paths without a browser, and the server checks its own connection and upload credentials there.
+  2. One for `/mcp`, `/oauth/*`, `/.well-known/*`, `/uploads/*`, and `/downloads/*`, with a Bypass policy for everyone. Agent clients, file uploads, and attachment downloads call these paths without a browser, and the server checks its own connection, upload, and download credentials there.
 
 Then download or clone this repository and run, from its folder:
 
@@ -54,7 +54,7 @@ The first time, the command asks for these settings and stores them as secrets o
 
 It also generates `TOKEN_KEY`, the key that encrypts Google tokens. Only the Worker keeps it, and the Worker cannot read your connected accounts without it. To keep your own copy, generate one with `openssl rand -hex 32` before the first deploy and set it in the environment. The command takes any of these settings from an environment variable of the same name instead of asking, and it checks each value before it changes anything.
 
-The command then builds the server, deploys it to `<host>`, and turns off its `workers.dev` address. The deploy creates the D1 database, the KV namespaces, and a cron trigger that removes expired approvals, uploads, and repeat records every ten minutes. The command applies the database migrations and checks that `/mcp`, `/.well-known/`, `/oauth/`, and `/uploads/` on `<host>` answer as this server does. When Access sends one of them to its sign-in page, the command names it: it is missing from the second Access application.
+The command then builds the server, deploys it to `<host>`, and turns off its `workers.dev` address. The deploy creates the D1 database, the KV namespaces, and a cron trigger that removes expired approvals, uploads, download links, and repeat records every ten minutes. The command applies the database migrations and checks that `/mcp`, `/.well-known/`, `/oauth/`, `/uploads/`, and `/downloads/` on `<host>` answer as this server does. When Access sends one of them to its sign-in page, the command names it: it is missing from the second Access application.
 
 To update, get the new version of the repository and run `pnpm run deploy <host>` again. The command applies the new migrations before it deploys, and asks only for a setting the Worker does not have yet. Set `CLOUDFLARE_ACCOUNT_ID` when your Cloudflare login reaches several accounts. On a machine without a browser, set `CLOUDFLARE_API_TOKEN` instead of running `wrangler login`.
 

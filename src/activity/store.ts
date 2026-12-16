@@ -53,6 +53,7 @@ export interface ActivityRecord {
     readonly state: "waiting" | "approved" | "rejected" | "expired" | "refused";
     readonly decidedOn: string | null;
   } | null;
+  readonly linkUsedOn: string | null;
 }
 export interface ActivityLoad {
   readonly records: ReadonlyArray<ActivityRecord>;
@@ -89,6 +90,7 @@ interface RecordRow {
   approval_state: NonNullable<ActivityRecord["approval"]>["state"];
   decided_at: number | null;
   ended_by: "tool" | "connection" | "account" | null;
+  link_used_at: number | null;
 }
 
 const ENDED: Record<"tool" | "connection" | "account", string> = {
@@ -157,7 +159,7 @@ function recordsStatement(db: D1Database, query: ActivityQuery) {
     where += ` ${where ? "AND" : "WHERE"} ${order} < ?${values.length}`;
   }
   return db
-    .prepare(`SELECT c.id, c.connection_id, c.account_id, c.tool, c.at, c.outcome, c.reason, c.also,
+    .prepare(`SELECT c.id, c.connection_id, c.account_id, c.tool, c.at, c.outcome, c.reason, c.also, c.link_used_at,
     p.id AS approval_id, p.state AS approval_state, p.decided_at, p.ended_by
     FROM ${source}
     LEFT JOIN approvals p ON p.call_id = c.id AND p.connection_id = c.connection_id
@@ -247,6 +249,7 @@ export const readActivity = (
                   state: row.approval_state,
                   decidedOn: row.decided_at === null ? null : fullTime(row.decided_at),
                 },
+          linkUsedOn: row.link_used_at === null ? null : fullTime(row.link_used_at),
         };
       });
       return { records, connections, accounts, older: rows.length > 25 ? records[24]!.id : null };

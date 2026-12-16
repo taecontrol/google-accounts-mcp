@@ -243,6 +243,7 @@ it("records each known, refused and failed call with only its resolved account a
       at: NOW,
       outcome: row.outcome,
       reason: row.reason ?? null,
+      link_used_at: null,
     });
     expect(await callRows()).toEqual(expected);
     restore?.();
@@ -288,6 +289,7 @@ it("records both calls in a legacy JSON-RPC batch", async () => {
       at: NOW,
       outcome: "success",
       reason: null,
+      link_used_at: null,
     })),
   );
 });

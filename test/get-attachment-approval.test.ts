@@ -27,6 +27,9 @@ import {
   metadata,
   resourceBytes,
   serveAttachment,
+  fetchLink,
+  linkBytes,
+  linkOf,
 } from "./support/attachment";
 
 const config = () => {
@@ -199,6 +202,7 @@ it.each(["image/png", "text/plain"])(
     expect((await approve(f, f.id)).state.kind).toBe("succeeded");
     const out = await collect(f, "Anthropic/ClaudeAI");
     expect(out.isError).toBeUndefined();
+    linkOf(out);
     expect(metadata(out)).toMatchObject({
       status: "success",
       result: { type, size: bytes.length },
@@ -213,50 +217,61 @@ it.each(["image/png", "text/plain"])(
 );
 
 it.each(["application/pdf", "text/plain"])(
-  "refuses unreadable %s, then lets Claude Code collect it on the same Claude connection",
+  "gives %s as a link to another client, then still as a file to Claude Code on the same connection",
   async (type) => {
     const f = await askingAttachment(filePart(type, "file", CONTENT));
     await approve(f, f.id);
     const before = await stored(f.id);
-    const unreadable = await collect(f, "Anthropic/ClaudeAI");
-    expect(unreadable.isError).toBe(true);
-    expect(unreadable.content).toHaveLength(1);
-    expect(metadata(unreadable)).toEqual({
-      code: "attachment_not_readable",
-      message: `This client cannot read "file" (type "${type}"). The owner can open it with Claude Code.`,
-    });
+    const linked = await collect(f, "Anthropic/ClaudeAI");
+    expect(linked.content).toHaveLength(1);
+    expect(await linkBytes(linked)).toEqual(CONTENT);
     expect(await stored(f.id)).toEqual(before);
     expect(resourceBytes(await collect(f))).toEqual(CONTENT);
     expect(
       (await callRows()).filter((call) => call.tool === "get_approval").map((call) => call.outcome),
-    ).toEqual(["refused", "success"]);
+    ).toEqual(["success", "success"]);
   },
 );
 
 it.each(clients.filter((client) => !client.app.startsWith("claude")))(
-  "refuses a $label connection's approved PDF before fetching its bytes or storing a file",
+  "gives a $label connection's approved PDF as a link to the stored file, marking the approved call",
   async (client) => {
     const f = await askingAttachment(
-      { ...filePart(), body: { size: 8, attachmentId: "do-not-fetch" } },
+      { ...filePart(), body: { size: 8, attachmentId: "fetched" } },
       client,
     );
-    google.attachmentAnswers.set("do-not-fetch", () =>
+    google.attachmentAnswers.set("fetched", () =>
       Response.json({ size: CONTENT.length, data: Buffer.from(CONTENT).toString("base64url") }),
     );
-    expect((await approve(f, f.id)).state.kind).toBe("failed");
-    expect(await get(f, f.id)).toEqual({
-      status: "failed",
-      error: {
-        code: "attachment_not_readable",
-        message:
-          'This client cannot read "menu.pdf" (type "application/pdf"). The owner can open it with Claude Code.',
-      },
-    });
-    expect(google.attachmentRequests).toEqual([]);
-    expect((await env.FILES_KV.list()).keys).toEqual([]);
-    expect((await callRows())[0]?.outcome).toBe("refused");
+    expect((await approve(f, f.id)).state.kind).toBe("succeeded");
+    const keys = (await env.FILES_KV.list()).keys.map((key) => key.name);
+    expect(keys).toHaveLength(1);
+    const out = await collect(f, null);
+    expect(await linkBytes(out)).toEqual(CONTENT);
+    expect((await env.FILES_KV.list()).keys.map((key) => key.name)).toEqual(keys);
+    const calls = await env.DB.prepare("SELECT tool, link_used_at FROM calls ORDER BY id").all<{
+      tool: string;
+      link_used_at: number | null;
+    }>();
+    expect(calls.results).toEqual([
+      { tool: "get_attachment", link_used_at: expect.any(Number) },
+      { tool: "get_approval", link_used_at: null },
+    ]);
   },
 );
+
+it("ends a link to an approved file when the approval's result ends", async () => {
+  const f = await askingAttachment();
+  await approve(f, f.id);
+  const decidedAt = (await row(f.id))!.decided_at!;
+  vi.spyOn(Date, "now").mockReturnValue(decidedAt + RESULT_LIFETIME - 60_000);
+  const out = await collect(f, null);
+  expect((metadata(out).download as { expires_at: string }).expires_at).toBe(
+    new Date(decidedAt + RESULT_LIFETIME).toISOString().replace(/\.\d{3}Z$/, "Z"),
+  );
+  vi.spyOn(Date, "now").mockReturnValue(decidedAt + RESULT_LIFETIME);
+  expect((await fetchLink(linkOf(out))).status).toBe(404);
+});
 
 it.each(["large", "gone"])(
   "finishes an approved %s attachment with an error and no KV value",

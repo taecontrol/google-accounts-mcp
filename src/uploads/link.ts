@@ -38,7 +38,7 @@ const filenameOf = (raw: string): string | null => {
     return null;
   }
 };
-const mediaType = (value: string | null) => {
+export const mediaType = (value: string | null) => {
   const type = (value ?? "").split(";")[0]!.trim().toLowerCase();
   return type.length <= 100 && /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(type)
     ? type

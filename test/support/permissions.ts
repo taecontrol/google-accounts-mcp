@@ -102,6 +102,7 @@ export interface CallRow {
   at: number;
   outcome: string | null;
   reason: string | null;
+  link_used_at: number | null;
 }
 export const callRows = async () =>
   (await env.DB.prepare("SELECT * FROM calls ORDER BY id").all<CallRow>()).results;

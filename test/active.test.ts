@@ -9,7 +9,7 @@ import {
   allowedAttachment,
   blocks,
   CONTENT,
-  fileError,
+  linkBytes,
   MESSAGE,
   resourceBytes,
   serveAttachment,
@@ -109,8 +109,7 @@ it.each(clients)(
     const expectForm = async (app: string) => {
       const response = await download();
       if (app === "claude-code") expect(resourceBytes(await blocks(response))).toEqual(CONTENT);
-      else
-        await fileError(response, "attachment_not_readable", /This client cannot read "menu.pdf"/);
+      else expect(await linkBytes(await blocks(response))).toEqual(CONTENT);
     };
     await expectForm(client.app);
     const changedApp = client.app === "claude-code" ? "chatgpt" : "claude-code";

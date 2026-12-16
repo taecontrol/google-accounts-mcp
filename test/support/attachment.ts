@@ -7,6 +7,7 @@ import { rpcResult, clients, type Client } from "./oauth";
 import { fixture, permission, PERSONAL } from "./permissions";
 import { answer } from "./approvals";
 import { message, part, tree } from "./thread";
+import { callWorker, ORIGIN, testEnv } from "./worker";
 
 export const MESSAGE = "m-file";
 export const CONTENT = new Uint8Array([0, 255, 254, 1, 128, 13, 10, 65]);
@@ -83,4 +84,20 @@ export const askingAttachment = async (file = filePart(), client: Client = clien
   const pending = await answer(await download(f, {}, null));
   expect(pending.status).toBe("pending");
   return { ...f, id: pending.approval as string };
+};
+export const linkOf = (out: CallToolResult): string => {
+  expect(out.isError).toBeUndefined();
+  const { download } = metadata(out) as { download?: { url: string; expires_at: string } };
+  expect(download).toEqual({
+    url: expect.stringMatching(new RegExp(`^${ORIGIN}/downloads/[0-9a-f-]{36}$`)),
+    expires_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
+  });
+  return download!.url;
+};
+export const fetchLink = (url: string, method = "GET", workerEnv: Env = testEnv()) =>
+  callWorker(new Request(url, { method }), workerEnv);
+export const linkBytes = async (out: CallToolResult) => {
+  const response = await fetchLink(linkOf(out));
+  expect(response.status).toBe(200);
+  return new Uint8Array(await response.arrayBuffer());
 };

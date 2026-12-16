@@ -371,7 +371,7 @@ it.each(["POST", "undeclared sending account", "undeclared third account"])(
     const ctx = {
       db: env.DB,
       files: env.FILES_KV,
-      reader: "later" as const,
+      reader: { client: null } as const,
       config: config.success,
       owner: { generation: owner.generation, email: owner.email! },
       connection: { connectionId: parseConnectionId(f.connection.id)!, app: f.connection.app },
