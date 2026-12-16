@@ -1042,8 +1042,8 @@ const activityRecords: ReadonlyArray<import("../activity/store").ActivityRecord>
   activityRecord(88, "success", "create_upload_link", -1),
 
   {
-    ...activityRecord(87, "success", "get_attachment", 4, 3),
-    linkUsedOn: "Fri, Nov 13, 2026 at 03:12 UTC",
+    ...activityRecord(87, "success", "get_attachment", 0, 2),
+    linkUsedOn: "Fri, Nov 13, 2026 at 05:04 UTC",
   },
   {
     ...activityRecord(86, "refused", "change_labels", 4, 4),
