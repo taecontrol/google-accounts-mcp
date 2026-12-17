@@ -5,5 +5,5 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - "@cloudflare/vite-plugin@1.66.0"
 overrides:
-  vite@*: npm:@voidzero-dev/vite-plus-core@1.4.0
+  vite@*: npm:@voidzero-dev/vite-plus-core@1.5.1
   vitest@*: 5.0.5
