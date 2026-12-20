@@ -225,7 +225,8 @@ const missingMessage = ({ kind, id }: NonNullable<ToolFailure["missing"]>, email
       : `None of the ${kind}s ${ids.map((id) => `"${id}"`).join(", ")}`;
   if (kind === "conversation")
     return `${subject} exists in ${email}, or the account cannot see it.`;
-  return `${subject} exists in ${email}. A ${kind} ID works only in the account that returned it.`;
+  const article = kind === "attachment" || kind === "event" ? "An" : "A";
+  return `${subject} exists in ${email}. ${article} ${kind} ID works only in the account that returned it.`;
 };
 const fieldMessage = (field: NonNullable<ToolFailure["field"]>) =>
   `The ${field.name} field must be ${field.expects}.`;

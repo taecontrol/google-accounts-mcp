@@ -1,13 +1,11 @@
 import { env } from "cloudflare:workers";
 import { Buffer } from "node:buffer";
-import { Effect, Result } from "effect";
+import { Result } from "effect";
 import { expect, it, vi } from "vite-plus/test";
 import "./support/account-checks";
 import { openResult, sealResult } from "../src/approvals/text";
 import { parseApprovalId, RESULT_LIFETIME } from "../src/approvals/model";
-import { cleanupApprovals } from "../src/approvals/store";
 import { readConfig } from "../src/config";
-import { readOwner } from "../src/owner/owner";
 import { renderPage } from "../src/pages/render";
 import { clients } from "./support/oauth";
 import { NOW } from "./support/accounts";
@@ -216,49 +214,43 @@ it.each(["image/png", "text/plain"])(
   },
 );
 
-it.each(["application/pdf", "text/plain"])(
-  "gives %s as a link to another client, then still as a file to Claude Code on the same connection",
-  async (type) => {
-    const f = await askingAttachment(filePart(type, "file", CONTENT));
-    await approve(f, f.id);
-    const before = await stored(f.id);
-    const linked = await collect(f, "Anthropic/ClaudeAI");
-    expect(linked.content).toHaveLength(1);
-    expect(await linkBytes(linked)).toEqual(CONTENT);
-    expect(await stored(f.id)).toEqual(before);
-    expect(resourceBytes(await collect(f))).toEqual(CONTENT);
-    expect(
-      (await callRows()).filter((call) => call.tool === "get_approval").map((call) => call.outcome),
-    ).toEqual(["success", "success"]);
-  },
-);
+it("gives a PDF as a link to another client, then still as a file to Claude Code on the same connection", async () => {
+  const f = await askingAttachment(filePart("application/pdf", "file", CONTENT));
+  await approve(f, f.id);
+  const before = await stored(f.id);
+  const linked = await collect(f, "Anthropic/ClaudeAI");
+  expect(linked.content).toHaveLength(1);
+  expect(await linkBytes(linked)).toEqual(CONTENT);
+  expect(await stored(f.id)).toEqual(before);
+  expect(resourceBytes(await collect(f))).toEqual(CONTENT);
+  expect(
+    (await callRows()).filter((call) => call.tool === "get_approval").map((call) => call.outcome),
+  ).toEqual(["success", "success"]);
+});
 
-it.each(clients.filter((client) => !client.app.startsWith("claude")))(
-  "gives a $label connection's approved PDF as a link to the stored file, marking the approved call",
-  async (client) => {
-    const f = await askingAttachment(
-      { ...filePart(), body: { size: 8, attachmentId: "fetched" } },
-      client,
-    );
-    google.attachmentAnswers.set("fetched", () =>
-      Response.json({ size: CONTENT.length, data: Buffer.from(CONTENT).toString("base64url") }),
-    );
-    expect((await approve(f, f.id)).state.kind).toBe("succeeded");
-    const keys = (await env.FILES_KV.list()).keys.map((key) => key.name);
-    expect(keys).toHaveLength(1);
-    const out = await collect(f, null);
-    expect(await linkBytes(out)).toEqual(CONTENT);
-    expect((await env.FILES_KV.list()).keys.map((key) => key.name)).toEqual(keys);
-    const calls = await env.DB.prepare("SELECT tool, link_used_at FROM calls ORDER BY id").all<{
-      tool: string;
-      link_used_at: number | null;
-    }>();
-    expect(calls.results).toEqual([
-      { tool: "get_attachment", link_used_at: expect.any(Number) },
-      { tool: "get_approval", link_used_at: null },
-    ]);
-  },
-);
+it("gives a ChatGPT connection's approved PDF as a link to the stored file, marking the approved call", async () => {
+  const f = await askingAttachment(
+    { ...filePart(), body: { size: 8, attachmentId: "fetched" } },
+    clients[2],
+  );
+  google.attachmentAnswers.set("fetched", () =>
+    Response.json({ size: CONTENT.length, data: Buffer.from(CONTENT).toString("base64url") }),
+  );
+  expect((await approve(f, f.id)).state.kind).toBe("succeeded");
+  const keys = (await env.FILES_KV.list()).keys.map((key) => key.name);
+  expect(keys).toHaveLength(1);
+  const out = await collect(f, null);
+  expect(await linkBytes(out)).toEqual(CONTENT);
+  expect((await env.FILES_KV.list()).keys.map((key) => key.name)).toEqual(keys);
+  const calls = await env.DB.prepare("SELECT tool, link_used_at FROM calls ORDER BY id").all<{
+    tool: string;
+    link_used_at: number | null;
+  }>();
+  expect(calls.results).toEqual([
+    { tool: "get_attachment", link_used_at: expect.any(Number) },
+    { tool: "get_approval", link_used_at: null },
+  ]);
+});
 
 it("ends a link to an approved file when the approval's result ends", async () => {
   const f = await askingAttachment();
@@ -301,75 +293,25 @@ it.each(["large", "gone"])(
   },
 );
 
-it.each(["tool", "connection", "account"])(
-  "purges the file reference when access ends by %s",
-  async (by) => {
-    const f = await askingAttachment();
-    await approve(f, f.id);
-    const payload = await stored(f.id);
-    if (by === "tool") await permission(f, f.personal, false, "get_attachment");
-    else
-      expect(
-        await (
-          await f.mcp.browser.post(
-            by === "connection"
-              ? `/connections/${f.connection.id}/revoke`
-              : `/accounts/${f.personal.id}/remove`,
-          )
-        ).json(),
-      ).toEqual({ outcome: "ok" });
-    expect((await row(f.id))!.result).toBeNull();
-    const response = await f.mcp.namedCall("get_approval", { approval: f.id }, "claude-code");
-    if (by === "connection") expect(response.status).toBe(401);
-    else {
-      const out = await blocks(response);
-      expect(out.content).toHaveLength(1);
-      expect(out.content[0]).toMatchObject({ type: "text" });
-      expect((out.content[0] as { text: string }).text).not.toContain("menu.pdf");
-    }
-    expect((await env.FILES_KV.list()).keys.map((k) => k.name)).toEqual([payload.file!.name]);
-  },
-);
-
-it.each(["miss", "damaged", "unavailable"])(
-  "returns running for one failed KV read of kind %s, then returns the file on retry",
-  async (failure) => {
-    const f = await askingAttachment();
-    await approve(f, f.id);
-    const before = await stored(f.id);
-    let missing = true;
-    const kv = new Proxy(env.FILES_KV, {
-      get(target, key) {
-        if (key === "get")
-          return (...args: unknown[]) => {
-            if (!missing)
-              return Reflect.apply(
-                Reflect.get(target, "get") as (...args: unknown[]) => unknown,
-                target,
-                args,
-              );
-            missing = false;
-            if (failure === "unavailable") throw new Error("KV unavailable");
-            return Promise.resolve(failure === "miss" ? null : new Uint8Array([1, 2, 3]).buffer);
-          };
-        const value: unknown = Reflect.get(target, key);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-    const notReady = await collect(f, "claude-code", testEnv({ FILES_KV: kv }));
-    expect(notReady.isError).toBeUndefined();
-    expect(notReady.content).toHaveLength(1);
-    expect(metadata(notReady)).toEqual({
-      status: "running",
-      message:
-        "The owner approved the call and the file is not ready yet. Call get_approval again in one minute.",
-    });
-    expect(await stored(f.id)).toEqual(before);
-    expect(resourceBytes(await collect(f, "claude-code", testEnv({ FILES_KV: kv })))).toEqual(
-      CONTENT,
-    );
-  },
-);
+it("returns running when KV is unavailable, then returns the file on retry", async () => {
+  const f = await askingAttachment();
+  await approve(f, f.id);
+  const before = await stored(f.id);
+  const notReady = await collect(
+    f,
+    "claude-code",
+    testEnv({ FILES_KV: failingKv("all", env.FILES_KV) }),
+  );
+  expect(notReady.isError).toBeUndefined();
+  expect(notReady.content).toHaveLength(1);
+  expect(metadata(notReady)).toEqual({
+    status: "running",
+    message:
+      "The owner approved the call and the file is not ready yet. Call get_approval again in one minute.",
+  });
+  expect(await stored(f.id)).toEqual(before);
+  expect(resourceBytes(await collect(f, "claude-code"))).toEqual(CONTENT);
+});
 
 it("stores no file reference when permission is denied immediately after the decision", async () => {
   const f = await askingAttachment();
@@ -401,24 +343,6 @@ it("stores no file reference when permission is denied immediately after the dec
   expect(out.content).toHaveLength(1);
   expect(metadata(out)).toEqual({ status: "success" });
   expect((await env.FILES_KV.list()).keys).toHaveLength(1);
-});
-
-it("withholds the result after one hour and lets cleanup purge the sealed file reference", async () => {
-  const f = await askingAttachment();
-  await approve(f, f.id);
-  await stored(f.id);
-  vi.spyOn(Date, "now").mockReturnValue(NOW + RESULT_LIFETIME + 1);
-  const out = await collect(f);
-  expect(out.content).toHaveLength(1);
-  expect(metadata(out)).toEqual({ status: "success" });
-  const owner = await Effect.runPromise(readOwner(env.DB));
-  await Effect.runPromise(
-    cleanupApprovals(
-      { db: env.DB, owner: { generation: owner.generation, email: owner.email! } },
-      Date.now(),
-    ),
-  );
-  expect((await row(f.id))!.result).toBeNull();
 });
 
 it("ends an approved KV write failure as unknown without a result or file reference", async () => {

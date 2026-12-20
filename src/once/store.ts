@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { CALL_DEADLINE, RUN_DEADLINE } from "../approvals/model";
 import { Unavailable, WriteUncertain } from "../db";
+import { toHex } from "../hex";
 import type { Identity } from "./identity";
 
 export const WINDOW = 7 * 24 * 3_600_000;
@@ -54,9 +55,7 @@ export const take = (
   Effect.tryPromise({
     try: async (): Promise<Entered> => {
       const value = crypto.randomUUID();
-      const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-        b.toString(16).padStart(2, "0"),
-      ).join("");
+      const key = toHex(crypto.getRandomValues(new Uint8Array(16)));
       const results = await ctx.db.batch([
         ctx.db
           .prepare("DELETE FROM once WHERE identity = ?1 AND expires_at <= ?2")

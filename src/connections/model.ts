@@ -1,9 +1,10 @@
 import type { Generation } from "../owner/owner";
 import { GenerationSchema } from "../owner/owner";
 import { Schema } from "effect";
+import { parseName, type Name } from "../names";
+import { isUuid } from "../uuid";
 
 export type ConnectionId = string & { readonly __connectionId: unique symbol };
-import { parseName, type Name } from "../names";
 export type App = "claude-hosted" | "claude-code" | "chatgpt" | "cursor" | "grok";
 export const APP_LABELS = {
   "claude-hosted": "Claude",
@@ -13,10 +14,7 @@ export const APP_LABELS = {
   grok: "Grok",
 } as const;
 export const parseConnectionId = (raw: unknown): ConnectionId | null =>
-  typeof raw === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(raw)
-    ? (raw as ConnectionId)
-    : null;
+  isUuid(raw) ? (raw as ConnectionId) : null;
 export const newConnectionId = (): ConnectionId => crypto.randomUUID() as ConnectionId;
 export interface GrantProps {
   readonly v: 1;

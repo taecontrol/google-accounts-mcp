@@ -10,8 +10,7 @@ import {
   type Item,
 } from "./attachments";
 import { createLink } from "../uploads/store";
-import { UPLOAD_PATH } from "../uploads/link";
-import { DOWNLOAD_PATH } from "../downloads/link";
+import { DOWNLOAD_PATH, UPLOAD_PATH } from "../http/file-link";
 import { DOWNLOAD_LIFETIME } from "../downloads/store";
 import type { Tool as McpTool } from "@modelcontextprotocol/server";
 import {

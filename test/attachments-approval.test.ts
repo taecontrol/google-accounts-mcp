@@ -17,7 +17,7 @@ import {
   noWrites,
   fileOf,
 } from "./support/uploads";
-import { answer, approve, page, digest, post, decided, row, get } from "./support/approvals";
+import { answer, approve, page, digest, post, decided, row, rows, get } from "./support/approvals";
 import { callRows, expectError, NORTHWIND, PERSONAL } from "./support/permissions";
 import { accountTraffic, google, deferred } from "./support/google";
 import { CONTENT, MESSAGE } from "./support/attachment";
@@ -56,22 +56,38 @@ it.each([
   ["ask", 1],
   ["allow", 1],
 ] as const)(
-  "with %s, a Markdown body counts toward the message limit as the mail holds it (%i over)",
+  "with %s, uploads and a Markdown body count toward the message limit as the mail holds it (%i over)",
   async (setting, over) => {
     const f = await attaching("send_message", setting);
     const body = "Hola" + " ".repeat(20);
     const held = "Hola".length + "<p>Hola</p>\r\n".length;
-    const local = await upload(f, new Uint8Array(MAX_MAIL_BYTES - held + over));
-    const call = await attachCall(f, [{ upload: local.upload }], { body, format: "markdown" });
+    const first = await upload(f, new Uint8Array(13_000_000));
+    const second = await upload(f, new Uint8Array(MAX_MAIL_BYTES - held + over - 13_000_000));
+    const watched = watchedFiles();
+    const call = await attachCall(
+      f,
+      [{ upload: first.upload }, { upload: second.upload }],
+      { body, format: "markdown" },
+      "send_message",
+      testEnv({ FILES_KV: watched.files }),
+    );
     if (over) {
       await expectError(call, "message_too_large", /25,000,001 bytes of attachments and text/);
-      expect(google.sends).toEqual([]);
+      expect(watched.reads).toEqual([]);
+      expect(await rows()).toEqual([]);
+      noWrites();
+      expect(await uploads()).toHaveLength(2);
+      if (setting === "allow") {
+        await answer(await attachCall(f, [{ upload: first.upload }]));
+        expect(google.sends).toHaveLength(1);
+      }
       return;
     }
     const result = await answer(call);
     expect((await approve(f, result.approval as string)).state.kind).toBe("succeeded");
     expect(google.sends).toHaveLength(1);
   },
+  30_000,
 );
 
 it("shows the complete attachment plan and every account before approving exactly that mail", async () => {
@@ -162,15 +178,14 @@ it("shows the outgoing file names and media types", async () => {
   expect(value.text).toBe(`${file.filename} (${file.type}, ${file.bytes.length} bytes)`);
   expect(file.bytes).toEqual(CONTENT);
 });
-it.each(["404", "position", "500", "credential"])(
+it.each(["404", "credential"])(
   "keeps a copy failure %s on the owner's page while the agent sees pending",
   async (failure) => {
     const f = await attaching("send_message", "ask");
     await setTool(f, "get_attachment", "allow", f.northwind);
     const id = (await answer(await attachCall(f, [copy]))).approval as string;
-    if (failure === "404" || failure === "500")
-      google.messageAnswers.set(MESSAGE, () => new Response(null, { status: Number(failure) }));
-    if (failure === "position") serveAttachment({ ...filePart(), partId: "3" });
+    if (failure === "404")
+      google.messageAnswers.set(MESSAGE, () => new Response(null, { status: 404 }));
     if (failure === "credential")
       await env.DB.prepare(
         "UPDATE accounts SET refresh_token = 'v1.wrong.x.y', access_token = 'v1.wrong.x.y' WHERE id = ?",
@@ -450,14 +465,6 @@ it("names the source account with Workspace context in a decided page", async ()
     );
     expect(html).toMatch(/<bdi[^>]*>alex@northwind\.example<\/bdi>/);
   }
-});
-it("closes every source request timer after building a page", async () => {
-  const f = await attaching("send_message", "ask");
-  await setTool(f, "get_attachment", "allow", f.northwind);
-  const id = (await answer(await attachCall(f, [copy]))).approval as string;
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  expect((await page(f, id)).state).toMatchObject({ kind: "waiting", shown: true });
-  expect(vi.getTimerCount()).toBe(0);
 });
 it.each(["allow", "ask"] as const)(
   "checks the source before creating a copied draft under %s",

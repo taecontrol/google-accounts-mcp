@@ -117,7 +117,7 @@ it.each(tools.flatMap((tool) => [404, 410, "cancelled"].map((status) => ({ tool,
     await expectError(
       await eventChangeCall(f, tool, tool === "update_event" ? { title: "Changed" } : {}),
       "not_found",
-      /No event "e1"/,
+      /No event "e1".*\. An event ID works only in the account that returned it\./,
     );
     expect(sent.map((r) => r.method)).toEqual(["GET"]);
   },

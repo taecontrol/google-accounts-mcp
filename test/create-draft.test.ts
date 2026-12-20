@@ -3,7 +3,7 @@ import { createExecutionContext } from "cloudflare:test";
 import { expect, it, vi } from "vite-plus/test";
 import "./support/account-checks";
 import { MAX_SUBJECT, parseMailbox } from "../src/google/mail";
-import { CALL_DEADLINE } from "../src/mcp/call";
+import { CALL_DEADLINE } from "../src/approvals/model";
 import { answer, approve, page, rows } from "./support/approvals";
 import {
   callRows,

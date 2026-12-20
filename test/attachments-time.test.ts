@@ -231,6 +231,7 @@ it("keeps approval arguments when uploaded bytes arrive after its reserve", asyn
   const f = await attaching("send_message", "ask");
   const { upload, noWrites } = await import("./support/uploads");
   const { row } = await import("./support/approvals");
+  const { onceRows } = await import("./support/draft");
   const local = await upload(f);
   const id = (await answer(await attachCall(f, [{ upload: local.upload }]))).approval as string;
   const shown = await digest(f, id);
@@ -254,6 +255,7 @@ it("keeps approval arguments when uploaded bytes arrive after its reserve", asyn
   await vi.advanceTimersByTimeAsync(21_000);
   expect((await work).status).toBe(503);
   expect(await row(id)).toMatchObject({ state: "waiting", arguments: expect.any(String) });
+  expect(await onceRows()).toEqual([]);
   noWrites();
 });
 

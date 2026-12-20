@@ -1,6 +1,6 @@
 import { limitRequestBody } from "../http/body-limit";
 import { APP_LABELS, type App } from "../connections/model";
-import type { GatedEnv } from "../owner/gate";
+import type { Fetch } from "../owner/gate";
 
 const clients: Readonly<Record<string, { app: App; callbacks: readonly string[] | null }>> = {
   "https://claude.ai/oauth/mcp-oauth-client-metadata": {
@@ -123,11 +123,6 @@ export async function screenTokenRequest(request: Request): Promise<Request | Re
   const client = id ?? issuer;
   return typeof client === "string" && appForClientId(client) ? request : invalidClient();
 }
-type Fetch = (
-  request: Request,
-  env: GatedEnv,
-  ctx: ExecutionContext,
-) => Response | Promise<Response>;
 export const withClientFilter =
   (inner: Fetch): Fetch =>
   async (request, env, ctx) => {

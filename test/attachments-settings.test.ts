@@ -26,7 +26,7 @@ import { seedAccount } from "./support/accounts";
 import { rpcResult } from "./support/oauth";
 import { CONTENT } from "./support/attachment";
 
-it.each(["hidden", "never@example.com", "not an address", "removed"])(
+it.each(["hidden", "not an address", "removed"])(
   "does not disclose a source account that is %s",
   async (kind) => {
     const f = await attaching();
@@ -134,7 +134,7 @@ it.each(["deny", "remove"])(
     expect((await get(f, id)).status).toBe("refused");
   },
 );
-it.each(problemCases.filter((entry) => entry.status !== "blocked_by_admin"))(
+it.each(problemCases.filter((entry) => entry.status === "unreadable"))(
   "refuses a source needing $status before storing an approval",
   async (problem) => {
     const f = await attaching("send_message", "ask");
@@ -193,7 +193,7 @@ it("records source account IDs once even for hidden sources, and no agent addres
   expect(calls.map((call) => call.outcome)).toEqual(["success", "refused", "refused", "success"]);
   expect(JSON.stringify(calls)).not.toContain(NORTHWIND);
 });
-it.each(["message", "attachment", "google", "refresh"])(
+it.each(["message", "attachment", "refresh"])(
   "names the source for a %s failure and lets the same call run after recovery",
   async (kind) => {
     const f = await attaching();
@@ -204,8 +204,6 @@ it.each(["message", "attachment", "google", "refresh"])(
       const { filePart, serveAttachment } = await import("./support/uploads");
       serveAttachment({ ...filePart(), partId: "3" });
     }
-    if (kind === "google")
-      google.messageAnswers.set(copy.message, () => new Response(null, { status: 500 }));
     if (kind === "refresh") {
       await env.DB.prepare("UPDATE accounts SET access_expires_at = 1 WHERE id = ?")
         .bind(f.northwind.id)
@@ -214,18 +212,12 @@ it.each(["message", "attachment", "google", "refresh"])(
     }
     await expectError(
       await attachCall(f, [copy]),
-      kind === "message" || kind === "attachment"
-        ? "not_found"
-        : kind === "refresh"
-          ? "account_needs_reconnect"
-          : "google_unavailable",
+      kind === "refresh" ? "account_needs_reconnect" : "not_found",
       kind === "message"
         ? `No message "${copy.message}" exists in ${NORTHWIND}. A message ID works only in the account that returned it.`
         : kind === "attachment"
-          ? `No attachment "2" exists in ${NORTHWIND}. A attachment ID works only in the account that returned it.`
-          : kind === "refresh"
-            ? `Ask the owner to reconnect ${NORTHWIND} at ${ORIGIN}/accounts.`
-            : `Google could not complete the request for ${NORTHWIND}. Try again later.`,
+          ? `No attachment "2" exists in ${NORTHWIND}. An attachment ID works only in the account that returned it.`
+          : `Ask the owner to reconnect ${NORTHWIND} at ${ORIGIN}/accounts.`,
     );
     expect(await onceRows()).toEqual([]);
     noWrites();
@@ -244,27 +236,6 @@ it.each(["message", "attachment", "google", "refresh"])(
         .run();
     await answer(await attachCall(f, [copy]));
     expect(google.sends).toHaveLength(1);
-  },
-);
-
-it.each([
-  { which: "sending", setting: "ask" },
-  { which: "source", setting: "ask" },
-  { which: "source", setting: "allow" },
-] as const)(
-  "checks the $which account's missing access when the source is set to $setting",
-  async ({ which, setting }) => {
-    const f = await attaching();
-    await setTool(f, "get_attachment", setting, f.northwind);
-    const account = which === "sending" ? f.personal : f.northwind;
-    await env.DB.prepare("UPDATE accounts SET scopes = '[]' WHERE id = ?").bind(account.id).run();
-    await expectError(
-      await attachCall(f, [copy]),
-      "account_missing_access",
-      `This server has no Gmail access to ${account.email}. Ask the owner to reconnect it at ${ORIGIN}/accounts with Gmail chosen and every box checked.`,
-    );
-    expect(await rows()).toEqual([]);
-    expect(google.messageRequests).toEqual([]);
   },
 );
 

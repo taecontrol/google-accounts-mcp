@@ -4,13 +4,11 @@ import type { WonBrand } from "./store";
 import type { AccountTool } from "../mcp/tools";
 import type { FileRef } from "../files/store";
 import type { Sealed } from "../seal";
+import { isUuid } from "../uuid";
 
 export type ApprovalId = string & { readonly __approvalId: unique symbol };
 export const parseApprovalId = (value: unknown): ApprovalId | null =>
-  typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
-    ? (value as ApprovalId)
-    : null;
+  isUuid(value) ? (value as ApprovalId) : null;
 export const APPROVAL_LIFETIME = 3_600_000;
 export const RESULT_LIFETIME = 3_600_000;
 export const CALL_DEADLINE = 20_000;

@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { Effect, Schema } from "effect";
 import { Unavailable } from "../db";
+import { UUID_PATTERN } from "../uuid";
 
 export interface FileData {
   bytes: Uint8Array<ArrayBuffer>;
@@ -10,15 +11,21 @@ export interface FileData {
 }
 export const FileRef = Schema.Struct({
   v: Schema.Literal(1),
-  name: Schema.String.check(
-    Schema.isPattern(/^file:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
-  ),
+  name: Schema.String.check(Schema.isPattern(new RegExp(`^file:${UUID_PATTERN}$`))),
   key: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
   filename: Schema.String,
   type: Schema.String,
   charset: Schema.NullOr(Schema.String),
 });
 export type FileRef = typeof FileRef.Type;
+
+export const mediaType = (value: string | null) => {
+  const type = (value ?? "").split(";")[0]!.trim().toLowerCase();
+  return type.length <= 100 && /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(type)
+    ? type
+    : "application/octet-stream";
+};
+
 const encoder = new TextEncoder();
 
 export const putFile = (kv: KVNamespace, file: FileData, expires: number) =>

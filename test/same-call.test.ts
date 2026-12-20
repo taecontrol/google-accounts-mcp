@@ -1,4 +1,4 @@
-import { RUN_DEADLINE } from "../src/approvals/model";
+import { CALL_DEADLINE, RUN_DEADLINE } from "../src/approvals/model";
 import { env } from "cloudflare:workers";
 import { Effect, Result } from "effect";
 import { HttpResponse } from "msw";
@@ -6,7 +6,7 @@ import { expect, it, vi } from "vite-plus/test";
 import "./support/account-checks";
 import { WINDOW, STALE, take, settle, release, type Claim } from "../src/once/store";
 import { identityOf } from "../src/once/identity";
-import { executeAccount, CALL_DEADLINE, type CallContext } from "../src/mcp/call";
+import { executeAccount, type CallContext } from "../src/mcp/call";
 import { TOOLS, parseAccountTool } from "../src/mcp/tools";
 import { readConfig, type TokenKey } from "../src/config";
 import { normalizeEmail } from "../src/email";

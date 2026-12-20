@@ -10,7 +10,6 @@ import {
   sourceRead,
   preparation,
   SEND_RESERVE,
-  CALL_DEADLINE,
   executeAccount,
   repeatAnswer,
   type CallContext,
@@ -18,6 +17,7 @@ import {
 import { classify, ToolFailure, type FailureCode } from "../mcp/failures";
 import type { Outcome } from "../calls/store";
 import {
+  CALL_DEADLINE,
   RUN_DEADLINE,
   RESULT_LIFETIME,
   type Approval,

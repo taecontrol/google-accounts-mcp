@@ -94,7 +94,6 @@ const isSend = (request: Request) =>
   isCalendarWrite(request) ||
   isChatMessageWrite(request) ||
   chatWrite(request, /^\/v1\/spaces:setup$/);
-export { CALL_DEADLINE } from "../approvals/model";
 
 export interface CallContext {
   db: D1Database;

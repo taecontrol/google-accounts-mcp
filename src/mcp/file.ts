@@ -5,7 +5,7 @@ import type { FileData, FileRef } from "../files/store";
 import { isoSeconds } from "../approvals/model";
 import type { CallId } from "../calls/store";
 import { createDownload } from "../downloads/store";
-import { DOWNLOAD_PATH } from "../downloads/link";
+import { DOWNLOAD_PATH } from "../http/file-link";
 import type { CallContext } from "./call";
 import { ToolFailure } from "./failures";
 
