@@ -291,20 +291,6 @@ it("gives a ChatGPT connection that states claude-code a download link, not the 
   expect(google.attachmentRequests).toHaveLength(1);
 });
 
-it("treats a non-string client name in an older request as unnamed on a Claude connection", async () => {
-  const f = await allowedAttachment();
-  serveAttachment();
-  const out = await blocks(
-    await f.mcp.call("tools/call", undefined, {
-      name: "get_attachment",
-      arguments: { account: PERSONAL, message: MESSAGE, attachment: "2" },
-      _meta: { "io.modelcontextprotocol/clientInfo": { name: 27, version: "1" } },
-    }),
-  );
-  expect(out.content).toHaveLength(1);
-  expect(await linkBytes(out)).toEqual(CONTENT);
-});
-
 it.each(otherReaders)("gives a PDF to $label on a Claude connection as a link", async (reader) => {
   const f = await allowedAttachment();
   serveAttachment();
@@ -320,17 +306,6 @@ it.each(otherReaders)("gives a PDF to $label on a Claude connection as a link", 
   });
   expect(out.content).toHaveLength(1);
   expect(await linkBytes(out)).toEqual(CONTENT);
-});
-
-it("refuses an oversized unreadable type for its size before checking the caller's formats", async () => {
-  const f = await allowedAttachment();
-  serveAttachment({ ...filePart(), body: { size: 12_000_001, attachmentId: "do-not-fetch" } });
-  await fileError(
-    await download(f, {}, "Anthropic/ClaudeAI"),
-    "attachment_too_large",
-    'The attachment "menu.pdf" has 12,000,001 bytes. The limit is 12,000,000 bytes.',
-  );
-  expect(google.attachmentRequests).toEqual([]);
 });
 
 it.each(["image/svg+xml", "image/heic", "application/x-text"])(

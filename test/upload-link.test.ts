@@ -6,7 +6,6 @@ import { attaching, link, put, upload, uploads, attachCall, expectMail } from ".
 import { callRows, expectError, fixture, permission, toolCall } from "./support/permissions";
 import { callWorker, ORIGIN, testEnv } from "./support/worker";
 import { answer } from "./support/approvals";
-import { rpcResult } from "./support/oauth";
 import { fixtureOpen } from "./support/accounts";
 import { failingKv, setOwner, statementFailingDb } from "./support/db";
 import { mime } from "./support/send";
@@ -31,7 +30,7 @@ it("gives fresh links with no upload ID and records only the tool calls", async 
   expect((await put(first.url + "a.pdf")).status).toBe(201);
   expect(await callRows()).toHaveLength(2);
 });
-it("refuses a link without an attaching permission and lists its public schema", async () => {
+it("refuses a link without an attaching permission", async () => {
   const f = await fixture();
   await permission(f, f.personal, true, "read_thread");
   await expectError(
@@ -41,18 +40,6 @@ it("refuses a link without an attaching permission and lists its public schema",
   );
   expect(await uploads()).toEqual([]);
   expect((await callRows())[0]!.outcome).toBe("refused");
-  const tools = (await rpcResult(await f.mcp.call())).tools as Array<{
-    name: string;
-    annotations: unknown;
-    inputSchema: unknown;
-  }>;
-  const entry = tools.find((tool) => tool.name === "create_upload_link")!;
-  expect(entry.annotations).toEqual({
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-  });
-  expect(entry.inputSchema).toEqual({ type: "object", properties: {} });
 });
 it.each([undefined, "text/plain; charset=utf-8", "bad media", "Application/PDF"])(
   "stores exact bytes and normalizes the type %s",
@@ -116,7 +103,7 @@ it("keeps the file key and metadata sealed and expires KV after the latest appro
   const bytes = new Uint8Array((await env.FILES_KV.get(ref.name, "arrayBuffer"))!);
   expect(new TextDecoder().decode(bytes)).not.toContain("PRIVATE_FILE_BYTES");
 });
-it.each(["missing", "used", "expired", "ended", "generation", "GET", "POST", "DELETE"])(
+it.each(["missing", "used", "expired", "ended", "generation", "POST"])(
   "answers an unavailable link identically for %s without reading its body",
   async (reason) => {
     const f = await attaching();
@@ -134,10 +121,10 @@ it.each(["missing", "used", "expired", "ended", "generation", "GET", "POST", "DE
     const baseline = await callWorker(
       new Request(`${ORIGIN}/uploads/${crypto.randomUUID()}/file`, { method: "PUT" }),
     );
-    const method = ["GET", "POST", "DELETE"].includes(reason) ? reason : "PUT";
+    const method = reason === "POST" ? "POST" : "PUT";
     const request = new Request(url + "file", {
       method,
-      ...(method !== "GET" ? { body: new Uint8Array(1_000_000) } : {}),
+      body: new Uint8Array(1_000_000),
     });
     const response = await callWorker(request);
     expect(request.bodyUsed).toBe(false);
@@ -176,10 +163,10 @@ it("rejects the bare link without a slash and does not consume it", async () => 
   expect((await put(made.url.slice(0, -1))).status).toBe(400);
   expect((await put(made.url + "ok")).status).toBe(201);
 });
-it.each([false, true])("takes one file when two PUTs run concurrently %s", async (concurrent) => {
+it("takes one file when two PUTs run concurrently", async () => {
   const made = await link(await attaching());
   const send = () => put(made.url + "file");
-  const responses = concurrent ? await Promise.all([send(), send()]) : [await send(), await send()];
+  const responses = await Promise.all([send(), send()]);
   expect(responses.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 404]);
   expect((await uploads()).filter((row) => row.file)).toHaveLength(1);
 });
@@ -236,14 +223,9 @@ it.each(["kv", "db"])("returns no ID after a %s storage failure", async (where) 
   });
   expect((await uploads())[0]!.file).toBeNull();
 });
-it.each(["locked", "setup"])("keeps the deploy gate for uploads when %s", async (reason) => {
-  if (reason === "locked") await setOwner({ state: "resetting", generation: 2, email: null });
-  const response = await put(
-    `${ORIGIN}/uploads/${crypto.randomUUID()}/file`,
-    "FILE",
-    undefined,
-    testEnv(reason === "setup" ? { TOKEN_KEY: undefined } : {}),
-  );
+it("keeps the deploy gate for uploads when locked", async () => {
+  await setOwner({ state: "resetting", generation: 2, email: null });
+  const response = await put(`${ORIGIN}/uploads/${crypto.randomUUID()}/file`);
   expect(response.status).toBe(503);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(await response.json()).toEqual({

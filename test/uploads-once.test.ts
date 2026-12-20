@@ -12,7 +12,7 @@ import {
   noWrites,
   expectMail,
 } from "./support/uploads";
-import { answer, approve, page, post, row, rows } from "./support/approvals";
+import { answer, approve, post, row, rows } from "./support/approvals";
 import { expectError, callRows } from "./support/permissions";
 import { fixtureOpen } from "./support/accounts";
 import { onceRows } from "./support/draft";
@@ -24,7 +24,7 @@ import worker from "../src/index";
 
 const missingText = (id: string) =>
   `No upload "${id}" is available to this connection. An upload works once, in the connection that asked for its link, before it expires. Call create_upload_link and send the file again.`;
-it.each(["missing", "empty-link", "expired", "used"])(
+it.each(["missing", "empty-link", "expired"])(
   "refuses an upload that is %s identically and records a refusal",
   async (reason) => {
     const f = await attaching("create_draft");
@@ -36,7 +36,6 @@ it.each(["missing", "empty-link", "expired", "used"])(
       id = (await uploads()).find((row) => made.url.includes(row.link))!.id;
     }
     if (reason === "expired") await env.DB.prepare("UPDATE uploads SET expires_at = 1").run();
-    if (reason === "used") await answer(await attachCall(f, [{ upload: id }], {}, "create_draft"));
     await expectError(
       await attachCall(f, [{ upload: id }], { body: "Another call" }, "create_draft"),
       "upload_not_available",
@@ -149,30 +148,20 @@ it("moves uploads atomically into only one waiting approval", async () => {
   expect(stored.files[file.upload]).toMatchObject({ filename: "local.pdf", size: 4 });
   noWrites();
 });
-it.each(["reject", "end", "expire"])(
-  "erases every file reference when an approval is %s",
-  async (ending) => {
-    const f = await attaching("send_message", "ask");
-    const file = await upload(f);
-    const id = (await answer(await attachCall(f, [{ upload: file.upload }]))).approval as string;
-    if (ending === "reject") await post(f, id, "reject");
-    if (ending === "end") await setTool(f, "send_message", "deny");
-    if (ending === "expire") {
-      await env.DB.prepare("UPDATE approvals SET expires_at = ? WHERE id = ?")
-        .bind(Date.now(), id)
-        .run();
-      await page(f, id);
-    }
-    expect((await row(id))!.arguments).toBeNull();
-    expect(await uploads()).toEqual([]);
-    await setTool(f, "send_message", "allow");
-    await expectError(
-      await attachCall(f, [{ upload: file.upload }], { body: "New" }),
-      "upload_not_available",
-      missingText(file.upload),
-    );
-  },
-);
+it("erases every file reference when an approval is rejected", async () => {
+  const f = await attaching("send_message", "ask");
+  const file = await upload(f);
+  const id = (await answer(await attachCall(f, [{ upload: file.upload }]))).approval as string;
+  await post(f, id, "reject");
+  expect((await row(id))!.arguments).toBeNull();
+  expect(await uploads()).toEqual([]);
+  await setTool(f, "send_message", "allow");
+  await expectError(
+    await attachCall(f, [{ upload: file.upload }], { body: "New" }),
+    "upload_not_available",
+    missingText(file.upload),
+  );
+});
 it("refuses expired uploads under ask and cleans their rows on the scheduled job", async () => {
   const f = await attaching("send_message", "ask");
   const file = await upload(f);

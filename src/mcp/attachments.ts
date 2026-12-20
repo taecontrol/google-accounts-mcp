@@ -10,7 +10,7 @@ import { parseUploadId } from "../uploads/store";
 import { ToolFailure, uploadNotAvailable } from "./failures";
 import { TOOLS, type Sources } from "./tools";
 
-export const MAX_ATTACHMENTS = 100;
+const MAX_ATTACHMENTS = 100;
 const Copy = Schema.Struct({
   account: Schema.String,
   message: GmailId,

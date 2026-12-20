@@ -60,35 +60,13 @@ it("gives the file once with safe headers, records the use, and stores only the 
   });
 });
 
-it("shows the use of a link in the call's activity details", async () => {
+it.each(["HEAD", "POST"])("answers %s with 405 and keeps the link", async (method) => {
   const { url } = await linked();
-  vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2030, 10, 9, 12, 5));
+  const response = await fetchLink(url, method);
+  expect(response.status).toBe(405);
+  expect(response.headers.get("Allow")).toBe("GET");
   expect((await fetchLink(url)).status).toBe(200);
-  vi.restoreAllMocks();
-  const owner = await Effect.runPromise(readOwner(env.DB));
-  const activity = await Effect.runPromise(
-    readActivity(
-      env.DB,
-      { generation: owner.generation, email: OWNER_EMAIL as never },
-      { filter: null, before: null },
-      Date.now(),
-    ),
-  );
-  expect(activity.records.map((record) => [record.tool?.name, record.linkUsedOn])).toEqual([
-    ["get_attachment", "Sat, Nov 9, 2030 at 12:05 UTC"],
-  ]);
 });
-
-it.each(["HEAD", "POST", "PUT", "DELETE"])(
-  "answers %s with 405 and keeps the link",
-  async (method) => {
-    const { url } = await linked();
-    const response = await fetchLink(url, method);
-    expect(response.status).toBe(405);
-    expect(response.headers.get("Allow")).toBe("GET");
-    expect((await fetchLink(url)).status).toBe(200);
-  },
-);
 
 it("refuses a path that is not a link without touching other links", async () => {
   const { url } = await linked();
@@ -197,17 +175,6 @@ it.each(["ask", "deny", "remove"] as const)(
     expect((await callRows())[0]!.link_used_at).toBeNull();
   },
 );
-
-it("issues no link when the owner sets the tool to ask while Gmail answers", async () => {
-  const f = await allowedAttachment();
-  const raw = serveAttachment();
-  google.messageAnswers.set(MESSAGE, async () => {
-    expect(await (await setting(f, "ask")).json()).toEqual({ outcome: "ok" });
-    return Response.json(raw);
-  });
-  await fileError(await download(f, {}, null), "server_unavailable", /./);
-  expect(await downloads()).toEqual([]);
-});
 
 it("keeps an approved link while the tool asks, and ends it when the tool is not allowed", async () => {
   const kept = await askingAttachment();

@@ -1,4 +1,4 @@
-import { RUN_DEADLINE, isoSeconds } from "../src/approvals/model";
+import { CALL_DEADLINE, RUN_DEADLINE, isoSeconds } from "../src/approvals/model";
 import { WINDOW } from "../src/once/store";
 import { renderPage } from "../src/pages/render";
 import { env } from "cloudflare:workers";
@@ -9,7 +9,7 @@ import "./support/account-checks";
 import { allowedAccountStatement, decodeAllowedAccount } from "../src/accounts/store";
 import { readConfig } from "../src/config";
 import { parseConnectionId } from "../src/connections/model";
-import { executeAccount, CALL_DEADLINE, SEND_RESERVE, type CallContext } from "../src/mcp/call";
+import { executeAccount, SEND_RESERVE, type CallContext } from "../src/mcp/call";
 import { tooLarge, ToolFailure } from "../src/mcp/failures";
 import { TOOLS } from "../src/mcp/tools";
 import { normalizeEmail } from "../src/email";

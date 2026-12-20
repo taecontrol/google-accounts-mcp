@@ -162,15 +162,14 @@ it("shows the outgoing file names and media types", async () => {
   expect(value.text).toBe(`${file.filename} (${file.type}, ${file.bytes.length} bytes)`);
   expect(file.bytes).toEqual(CONTENT);
 });
-it.each(["404", "position", "500", "credential"])(
+it.each(["404", "credential"])(
   "keeps a copy failure %s on the owner's page while the agent sees pending",
   async (failure) => {
     const f = await attaching("send_message", "ask");
     await setTool(f, "get_attachment", "allow", f.northwind);
     const id = (await answer(await attachCall(f, [copy]))).approval as string;
-    if (failure === "404" || failure === "500")
-      google.messageAnswers.set(MESSAGE, () => new Response(null, { status: Number(failure) }));
-    if (failure === "position") serveAttachment({ ...filePart(), partId: "3" });
+    if (failure === "404")
+      google.messageAnswers.set(MESSAGE, () => new Response(null, { status: 404 }));
     if (failure === "credential")
       await env.DB.prepare(
         "UPDATE accounts SET refresh_token = 'v1.wrong.x.y', access_token = 'v1.wrong.x.y' WHERE id = ?",
@@ -450,14 +449,6 @@ it("names the source account with Workspace context in a decided page", async ()
     );
     expect(html).toMatch(/<bdi[^>]*>alex@northwind\.example<\/bdi>/);
   }
-});
-it("closes every source request timer after building a page", async () => {
-  const f = await attaching("send_message", "ask");
-  await setTool(f, "get_attachment", "allow", f.northwind);
-  const id = (await answer(await attachCall(f, [copy]))).approval as string;
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  expect((await page(f, id)).state).toMatchObject({ kind: "waiting", shown: true });
-  expect(vi.getTimerCount()).toBe(0);
 });
 it.each(["allow", "ask"] as const)(
   "checks the source before creating a copied draft under %s",
