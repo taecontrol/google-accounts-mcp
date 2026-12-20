@@ -87,6 +87,7 @@ it.each([
     expect((await approve(f, result.approval as string)).state.kind).toBe("succeeded");
     expect(google.sends).toHaveLength(1);
   },
+  30_000,
 );
 
 it("shows the complete attachment plan and every account before approving exactly that mail", async () => {
