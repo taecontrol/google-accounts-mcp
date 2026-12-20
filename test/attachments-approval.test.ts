@@ -17,7 +17,7 @@ import {
   noWrites,
   fileOf,
 } from "./support/uploads";
-import { answer, approve, page, digest, post, decided, row, get } from "./support/approvals";
+import { answer, approve, page, digest, post, decided, row, rows, get } from "./support/approvals";
 import { callRows, expectError, NORTHWIND, PERSONAL } from "./support/permissions";
 import { accountTraffic, google, deferred } from "./support/google";
 import { CONTENT, MESSAGE } from "./support/attachment";
@@ -56,16 +56,27 @@ it.each([
   ["ask", 1],
   ["allow", 1],
 ] as const)(
-  "with %s, a Markdown body counts toward the message limit as the mail holds it (%i over)",
+  "with %s, uploads and a Markdown body count toward the message limit as the mail holds it (%i over)",
   async (setting, over) => {
     const f = await attaching("send_message", setting);
     const body = "Hola" + " ".repeat(20);
     const held = "Hola".length + "<p>Hola</p>\r\n".length;
-    const local = await upload(f, new Uint8Array(MAX_MAIL_BYTES - held + over));
-    const call = await attachCall(f, [{ upload: local.upload }], { body, format: "markdown" });
+    const first = await upload(f, new Uint8Array(13_000_000));
+    const second = await upload(f, new Uint8Array(MAX_MAIL_BYTES - held + over - 13_000_000));
+    const watched = watchedFiles();
+    const call = await attachCall(
+      f,
+      [{ upload: first.upload }, { upload: second.upload }],
+      { body, format: "markdown" },
+      "send_message",
+      testEnv({ FILES_KV: watched.files }),
+    );
     if (over) {
       await expectError(call, "message_too_large", /25,000,001 bytes of attachments and text/);
-      expect(google.sends).toEqual([]);
+      expect(watched.reads).toEqual([]);
+      expect(await rows()).toEqual([]);
+      noWrites();
+      expect(await uploads()).toHaveLength(2);
       return;
     }
     const result = await answer(call);

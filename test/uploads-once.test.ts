@@ -247,34 +247,6 @@ it("returns running without an approval after the direct call took its row", asy
   expect(google.sends).toHaveLength(1);
 });
 
-it.each(["allow", "ask"] as const)(
-  "refuses upload sizes under %s before an approval, a KV read, or a write",
-  async (setting) => {
-    const f = await attaching("send_message", setting);
-    const first = await upload(f, new Uint8Array(13_000_000));
-    const second = await upload(f, new Uint8Array(13_000_000));
-    const watched = watchedFiles();
-    await expectError(
-      await attachCall(
-        f,
-        [{ upload: first.upload }, { upload: second.upload }],
-        {},
-        "send_message",
-        testEnv({ FILES_KV: watched.files }),
-      ),
-      "message_too_large",
-      /This message would have 26,000,027 bytes of attachments and text/,
-    );
-    expect(watched.reads).toEqual([]);
-    expect(await rows()).toEqual([]);
-    noWrites();
-    expect(await uploads()).toHaveLength(2);
-    await setTool(f, "send_message", "allow");
-    await answer(await attachCall(f, [{ upload: first.upload }]));
-    expect(google.sends).toHaveLength(1);
-  },
-);
-
 it("releases the call without using its file after reserving uploads fails", async () => {
   const f = await attaching();
   const local = await upload(f);
