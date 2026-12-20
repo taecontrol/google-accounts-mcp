@@ -1,4 +1,6 @@
 import type { TokenKey } from "./config";
+import { toHex } from "./hex";
+
 export type Sealed = string & { readonly __sealed: unique symbol };
 const encoder = new TextEncoder();
 const imported = new Map<string, CryptoKey>();
@@ -12,7 +14,7 @@ const decode = (value: string) =>
   Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 export async function keyId(bytes: TokenKey): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+  return toHex(digest.slice(0, 8));
 }
 async function keyInfo(bytes: TokenKey) {
   const id = await keyId(bytes);

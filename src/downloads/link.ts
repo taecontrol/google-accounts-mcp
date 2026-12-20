@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { getFile } from "../files/store";
+import { getFile, mediaType } from "../files/store";
 import {
   DOWNLOAD_PATH,
   fileLinkError,
@@ -7,8 +7,7 @@ import {
   serveFileLink,
 } from "../http/file-link";
 import type { Fetch } from "../owner/gate";
-import { isUuid } from "../uploads/store";
-import { mediaType } from "../uploads/link";
+import { isUuid } from "../uuid";
 import { takeDownload } from "./store";
 
 const missing = () =>

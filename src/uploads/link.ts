@@ -1,10 +1,12 @@
 import { Effect } from "effect";
 import { isoSeconds } from "../approvals/model";
+import { mediaType } from "../files/store";
 import { charsetOf } from "../google/attachment";
 import { fileFields, MAX_MAIL_BYTES } from "../google/mail";
 import { fileLinkError, serveFileLink, UPLOAD_PATH } from "../http/file-link";
 import type { Fetch } from "../owner/gate";
-import { liveLink, isUuid, storeFile } from "./store";
+import { isUuid } from "../uuid";
+import { liveLink, storeFile } from "./store";
 
 const unavailableMessage = "The server could not store the file. Try again with a new upload link.";
 const missing = () =>
@@ -29,12 +31,6 @@ const filenameOf = (raw: string): string | null => {
   } catch {
     return null;
   }
-};
-export const mediaType = (value: string | null) => {
-  const type = (value ?? "").split(";")[0]!.trim().toLowerCase();
-  return type.length <= 100 && /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(type)
-    ? type
-    : "application/octet-stream";
 };
 export const withUploadLink =
   (inner: Fetch): Fetch =>

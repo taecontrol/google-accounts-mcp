@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { APP_LABELS } from "../connections/model";
 import { openArguments } from "./text";
 import type { TokenKey } from "../config";
+import { sha256Hex } from "../hex";
 import { decodeArgs, TOOLS, type DecodedArgs, type Send, type Sources } from "../mcp/tools";
 import type { Approval, ApprovalPageProps, ApprovalRequest } from "./model";
 
@@ -29,10 +30,7 @@ export const viewDigest = async (request: ApprovalRequest) => {
     notes: request.notes.map(({ text, warning }) => ({ text, warning })),
     values: request.values.map(({ name, text, from }) => ({ name, text, from })),
   });
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical))),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
+  return sha256Hex(canonical);
 };
 const clock = (at: number) =>
   `${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(at)} UTC`;

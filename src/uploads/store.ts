@@ -8,12 +8,10 @@ import type { ApprovalId } from "../approvals/model";
 import { APPROVAL_LIFETIME } from "../approvals/model";
 import { open, seal, type Sealed } from "../seal";
 import type { Identity } from "../once/identity";
+import { isUuid } from "../uuid";
 
 export const LINK_LIFETIME = 15 * 60_000;
 export type UploadId = string & { readonly __uploadId: unique symbol };
-export const isUuid = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 export const parseUploadId = (value: unknown): UploadId | null =>
   isUuid(value) ? (value as UploadId) : null;
 export const UploadRef = Schema.Struct({

@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { Unavailable } from "../db";
 import { activeWhere } from "../connections/store";
 import { FileRef, putFile, type FileData } from "../files/store";
+import { sha256Hex } from "../hex";
 import type { FileLinkContext } from "../http/file-link";
 import type { CallId } from "../calls/store";
 import type { CallContext } from "../mcp/call";
@@ -19,11 +20,6 @@ const permitted = (row: { connection: string; account: string; approved: string 
 const usable = () =>
   `link_hash = ?1 AND generation = ?2 AND expires_at > ?3 AND ${permitted({ connection: "downloads.connection_id", account: "downloads.account_id", approved: "downloads.approved" }, "?3")}`;
 const context = (link: string) => `${link}:download`;
-const hashOf = async (link: string) =>
-  Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(link))),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
 
 export const createDownload = (
   ctx: CallContext,
@@ -49,7 +45,7 @@ export const createDownload = (
       WHERE owner_account.email = ?10 AND owner_account.generation = ?2 AND owner_account.state = 'live'
       AND ?8 > ?3 AND ${permitted({ connection: "?5", account: "owner_account.id", approved: "?6" }, "?3")} RETURNING link_hash`)
         .bind(
-          await hashOf(link),
+          await sha256Hex(link),
           ctx.owner.generation,
           ctx.now(),
           ctx.owner.email,
@@ -69,7 +65,7 @@ export const createDownload = (
 export const takeDownload = (ctx: FileLinkContext, link: string, now: number) =>
   Effect.tryPromise({
     try: async () => {
-      const values = [await hashOf(link), ctx.owner.generation, now, ctx.owner.email] as const;
+      const values = [await sha256Hex(link), ctx.owner.generation, now, ctx.owner.email] as const;
       const [, taken] = await ctx.db.batch([
         ctx.db
           .prepare(

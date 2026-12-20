@@ -1,5 +1,6 @@
 import { normalizeEmail } from "../email";
 import type { Sealed } from "../seal";
+import { isUuid } from "../uuid";
 import { SERVICES, serviceInfo, type Service } from "../google/services";
 import { Data, Schema } from "effect";
 export type AccountId = string & { readonly __accountId: unique symbol };
@@ -24,10 +25,7 @@ export class AccountGone extends Data.TaggedError("AccountGone") {}
 export class RequestLost extends Data.TaggedError("RequestLost") {}
 
 export const parseAccountId = (value: unknown): AccountId | null =>
-  typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
-    ? (value as AccountId)
-    : null;
+  isUuid(value) ? (value as AccountId) : null;
 export const newAccountId = (): AccountId => crypto.randomUUID() as AccountId;
 export type AccountStatus =
   | { readonly kind: "unreadable" }

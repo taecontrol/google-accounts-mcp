@@ -1,6 +1,7 @@
 import type { AccountId } from "../accounts/model";
 import type { TokenKey } from "../config";
 import type { ConnectionId } from "../connections/model";
+import { toHex } from "../hex";
 import type { AccountTool } from "../mcp/tools";
 
 export type Identity = string & { readonly __identity: unique symbol };
@@ -53,8 +54,5 @@ export const identityOf = async (
     signing,
     encoder.encode(JSON.stringify([call.connection, call.account, call.tool, args])),
   );
-  return ("v1." +
-    Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join(
-      "",
-    )) as Identity;
+  return `v1.${toHex(new Uint8Array(digest))}` as Identity;
 };
