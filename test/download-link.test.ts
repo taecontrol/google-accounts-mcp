@@ -97,6 +97,22 @@ it("refuses a path that is not a link without touching other links", async () =>
   expect((await fetchLink(url)).status).toBe(200);
 });
 
+it("returns the owner gate's JSON refusal for downloads when setup is incomplete", async () => {
+  const response = await fetchLink(
+    `${ORIGIN}/downloads/${crypto.randomUUID()}`,
+    "GET",
+    testEnv({ TOKEN_KEY: undefined }),
+  );
+  expect(response.status).toBe(503);
+  expect(Object.fromEntries(response.headers)).toEqual({
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  });
+  expect(await response.text()).toBe(
+    '{"code":"server_unavailable","message":"The server is unavailable. The owner must check its setup."}',
+  );
+});
+
 it("ends a link after 15 minutes, and scheduled cleanup removes its row", async () => {
   const at = Date.parse("2030-11-09T12:00:00Z");
   vi.spyOn(Date, "now").mockReturnValue(at);

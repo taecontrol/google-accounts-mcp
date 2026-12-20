@@ -1,28 +1,20 @@
-import { Effect, Result } from "effect";
-import { readConfig } from "../config";
-import type { GatedEnv } from "../owner/gate";
+import { Effect } from "effect";
 import { isoSeconds } from "../approvals/model";
 import { charsetOf } from "../google/attachment";
 import { fileFields, MAX_MAIL_BYTES } from "../google/mail";
+import { fileLinkError, serveFileLink, UPLOAD_PATH } from "../http/file-link";
+import type { Fetch } from "../owner/gate";
 import { liveLink, isUuid, storeFile } from "./store";
 
-export const UPLOAD_PATH = "/uploads/";
-const json = (status: number, code: string, message: string) =>
-  Response.json({ code, message }, { status, headers: { "Cache-Control": "no-store" } });
-const unavailable = () =>
-  json(
-    503,
-    "server_unavailable",
-    "The server could not store the file. Try again with a new upload link.",
-  );
+const unavailableMessage = "The server could not store the file. Try again with a new upload link.";
 const missing = () =>
-  json(
+  fileLinkError(
     404,
     "upload_link_not_available",
     "This upload link is not available. A link takes one file, once, before it expires. If your upload did not answer with an upload ID, call create_upload_link for a new link.",
   );
 const tooLarge = () =>
-  json(
+  fileLinkError(
     413,
     "upload_too_large",
     `The file is larger than the limit of ${MAX_MAIL_BYTES.toLocaleString("en-US")} bytes.`,
@@ -44,11 +36,6 @@ export const mediaType = (value: string | null) => {
     ? type
     : "application/octet-stream";
 };
-type Fetch = (
-  request: Request,
-  env: GatedEnv,
-  ctx: ExecutionContext,
-) => Response | Promise<Response>;
 export const withUploadLink =
   (inner: Fetch): Fetch =>
   async (request, env, execution) => {
@@ -56,19 +43,11 @@ export const withUploadLink =
     if (!url.pathname.startsWith(UPLOAD_PATH)) return inner(request, env, execution);
     const [link, ...rest] = url.pathname.slice(UPLOAD_PATH.length).split("/");
     if (request.method !== "PUT" || !isUuid(link)) return missing();
-    const config = readConfig(env);
-    if (Result.isFailure(config)) return unavailable();
-    const ctx = {
-      db: env.DB,
-      files: env.FILES_KV,
-      config: config.success,
-      owner: { generation: env.ownerGeneration, email: config.success.ownerEmail },
-    };
-    try {
-      if (!(await Effect.runPromise(liveLink(ctx, link!, Date.now())))) return missing();
+    return serveFileLink(env, unavailableMessage, async (ctx) => {
+      if (!(await Effect.runPromise(liveLink(ctx, link, Date.now())))) return missing();
       const filename = filenameOf(rest.join("/"));
       if (filename === null)
-        return json(
+        return fileLinkError(
           400,
           "invalid_upload",
           `Put the file's name after the link, as in ${url.origin}${UPLOAD_PATH}${link}/report.pdf.`,
@@ -81,7 +60,7 @@ export const withUploadLink =
         contentType.startsWith("multipart/") ||
         contentType === "application/x-www-form-urlencoded"
       )
-        return json(
+        return fileLinkError(
           400,
           "invalid_upload",
           `Send the file's bytes as the body of the PUT request, not as a form. With curl: curl -T <path> '${request.url}'.`,
@@ -110,7 +89,7 @@ export const withUploadLink =
       const fields = fileFields({ filename, type: mediaType(request.headers.get("Content-Type")) });
       const charset = charsetOf(request.headers.get("Content-Type") ?? "");
       const stored = await Effect.runPromise(
-        storeFile(ctx, link!, { ...fields, bytes, charset }, Date.now()),
+        storeFile(ctx, link, { ...fields, bytes, charset }, Date.now()),
       );
       return stored
         ? Response.json(
@@ -124,7 +103,5 @@ export const withUploadLink =
             { status: 201, headers: { "Cache-Control": "no-store" } },
           )
         : missing();
-    } catch {
-      return unavailable();
-    }
+    });
   };

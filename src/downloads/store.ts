@@ -1,18 +1,16 @@
 import { Effect, Schema } from "effect";
-import type { Config } from "../config";
 import { Unavailable } from "../db";
 import { activeWhere } from "../connections/store";
 import { FileRef, putFile, type FileData } from "../files/store";
+import type { FileLinkContext } from "../http/file-link";
 import type { CallId } from "../calls/store";
 import type { CallContext } from "../mcp/call";
-import type { Owner } from "../owner/owner";
 import { open, seal, type Sealed } from "../seal";
 
 export const DOWNLOAD_LIFETIME = 15 * 60_000;
 export type DownloadSource =
   | { readonly file: FileData }
   | { readonly ref: FileRef; readonly until: number };
-type LinkContext = { db: D1Database; files: KVNamespace; config: Config; owner: Owner };
 const permitted = (row: { connection: string; account: string; approved: string }, now: string) =>
   `EXISTS (SELECT 1 FROM permissions p JOIN accounts pa ON pa.id = p.account_id JOIN connections c ON c.id = p.connection_id
   WHERE p.connection_id = ${row.connection} AND p.account_id = ${row.account} AND p.tool = 'get_attachment'
@@ -68,7 +66,7 @@ export const createDownload = (
     catch: () => new Unavailable(),
   });
 
-export const takeDownload = (ctx: LinkContext, link: string, now: number) =>
+export const takeDownload = (ctx: FileLinkContext, link: string, now: number) =>
   Effect.tryPromise({
     try: async () => {
       const values = [await hashOf(link), ctx.owner.generation, now, ctx.owner.email] as const;

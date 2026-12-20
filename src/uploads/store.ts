@@ -1,10 +1,9 @@
 import { Effect, Schema } from "effect";
-import type { Config } from "../config";
 import { Unavailable } from "../db";
 import { activeWhere } from "../connections/store";
 import { FileRef, putFile, type FileData } from "../files/store";
+import type { FileLinkContext } from "../http/file-link";
 import type { CallContext } from "../mcp/call";
-import type { Owner } from "../owner/owner";
 import type { ApprovalId } from "../approvals/model";
 import { APPROVAL_LIFETIME } from "../approvals/model";
 import { open, seal, type Sealed } from "../seal";
@@ -22,7 +21,6 @@ export const UploadRef = Schema.Struct({
   size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type UploadRef = typeof UploadRef.Type;
-type LinkContext = { db: D1Database; files: KVNamespace; config: Config; owner: Owner };
 const live = (now: string, email: string) => `EXISTS (
   SELECT 1 FROM connections c WHERE c.id = uploads.connection_id AND c.generation = uploads.generation
   AND ${activeWhere({ now, ownerEmail: email })})`;
@@ -50,7 +48,7 @@ export const createLink = (ctx: CallContext) =>
     },
     catch: () => new Unavailable(),
   });
-export const liveLink = (ctx: LinkContext, link: string, now: number) =>
+export const liveLink = (ctx: FileLinkContext, link: string, now: number) =>
   Effect.tryPromise({
     try: () =>
       ctx.db
@@ -60,7 +58,7 @@ export const liveLink = (ctx: LinkContext, link: string, now: number) =>
         .first<{ expiresAt: number }>(),
     catch: () => new Unavailable(),
   });
-export const storeFile = (ctx: LinkContext, link: string, file: FileData, now: number) =>
+export const storeFile = (ctx: FileLinkContext, link: string, file: FileData, now: number) =>
   Effect.tryPromise({
     try: async () => {
       const row = await ctx.db

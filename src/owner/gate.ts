@@ -1,12 +1,13 @@
 import { Effect, Result } from "effect";
 import { readConfig } from "../config";
+import { DOWNLOAD_PATH, fileLinkUnavailable, UPLOAD_PATH } from "../http/file-link";
 import type { Page } from "../pages/page";
 import { renderPage } from "../pages/render";
 import { isLocked, readOwner, type Generation } from "./owner";
 
 export type GatedEnv = Env & { readonly ownerGeneration: Generation };
 
-type Fetch = (
+export type Fetch = (
   request: Request,
   env: GatedEnv,
   ctx: ExecutionContext,
@@ -14,14 +15,8 @@ type Fetch = (
 
 function refuse(request: Request, page: Page): Response {
   const path = new URL(request.url).pathname;
-  if (path.startsWith("/uploads/") || path.startsWith("/downloads/"))
-    return Response.json(
-      {
-        code: "server_unavailable",
-        message: "The server is unavailable. The owner must check its setup.",
-      },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
+  if (path.startsWith(UPLOAD_PATH) || path.startsWith(DOWNLOAD_PATH))
+    return fileLinkUnavailable("The server is unavailable. The owner must check its setup.");
   if (path === "/mcp") return new Response("Service unavailable", { status: 503 });
   if (path.startsWith("/oauth/") || path.startsWith("/.well-known/")) {
     return Response.json({ error: "temporarily_unavailable" }, { status: 503 });
