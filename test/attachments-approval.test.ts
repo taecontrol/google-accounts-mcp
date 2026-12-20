@@ -395,6 +395,9 @@ it.each(["tool", "account"] as const)(
     if (by === "tool") await setTool(f, "get_attachment", "deny", f.northwind);
     else await f.mcp.browser.post(`/accounts/${f.northwind.id}/remove`);
     const shown = await page(f, id);
+    expect(shown.state).toEqual({ kind: "ended", by });
+    expect((await row(id))!.arguments).toBeNull();
+    expect((await get(f, id)).status).toBe("refused");
     const text = textOf(await renderPage(shown).text());
     expect(text).toContain(
       by === "tool"
