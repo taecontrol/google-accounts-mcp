@@ -191,7 +191,7 @@ it.each(["message", "attachment", "refresh"])(
       kind === "message"
         ? `No message "${copy.message}" exists in ${NORTHWIND}. A message ID works only in the account that returned it.`
         : kind === "attachment"
-          ? `No attachment "2" exists in ${NORTHWIND}. A attachment ID works only in the account that returned it.`
+          ? `No attachment "2" exists in ${NORTHWIND}. An attachment ID works only in the account that returned it.`
           : `Ask the owner to reconnect ${NORTHWIND} at ${ORIGIN}/accounts.`,
     );
     expect(await onceRows()).toEqual([]);
