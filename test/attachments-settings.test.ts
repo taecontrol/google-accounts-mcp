@@ -18,7 +18,7 @@ import {
   callRows,
   problemCases,
 } from "./support/permissions";
-import { answer, rows, row } from "./support/approvals";
+import { answer, page, rows, row, get } from "./support/approvals";
 import { onceRows } from "./support/draft";
 import { ORIGIN, testEnv } from "./support/worker";
 import { google } from "./support/google";
@@ -80,6 +80,7 @@ it.each([false, true])(
 it.each([
   ["allow", "ask"],
   ["ask", "allow"],
+  ["ask", "ask"],
 ] as const)(
   "asks once without reading Gmail or KV for sending %s and source %s",
   async (sending, source) => {
@@ -107,6 +108,30 @@ it.each([
     expect(google.messageRequests).toEqual([]);
     expect(watched.reads).toEqual([]);
     expect((await callRows()).at(-1)!.outcome).toBe("pending");
+  },
+);
+it.each(["deny", "remove"])(
+  "records each source setting once and ends the approval on source %s",
+  async (change) => {
+    const f = await attaching("send_message", "ask");
+    await setTool(f, "get_attachment", "allow", f.northwind);
+    const extra = await seedAccount({ email: "third@example.com", name: "Third" });
+    await setTool(f, "get_attachment", "allow", extra);
+    const out = await answer(await attachCall(f, [copy, copy, { ...copy, account: extra.email }]));
+    const id = out.approval as string;
+    expect(JSON.parse((await row(id))!.uses)).toEqual([
+      { account: f.personal.id, tool: "send_message" },
+      { account: f.northwind.id, tool: "get_attachment" },
+      { account: extra.id, tool: "get_attachment" },
+    ]);
+    if (change === "deny") await setTool(f, "get_attachment", "deny", f.northwind);
+    else expect((await f.mcp.browser.post(`/accounts/${f.northwind.id}/remove`)).status).toBe(200);
+    expect((await page(f, id)).state).toEqual({
+      kind: "ended",
+      by: change === "deny" ? "tool" : "account",
+    });
+    expect((await row(id))!.arguments).toBeNull();
+    expect((await get(f, id)).status).toBe("refused");
   },
 );
 it.each(problemCases.filter((entry) => entry.status === "unreadable"))(

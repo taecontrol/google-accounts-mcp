@@ -77,6 +77,10 @@ it.each([
       expect(await rows()).toEqual([]);
       noWrites();
       expect(await uploads()).toHaveLength(2);
+      if (setting === "allow") {
+        await answer(await attachCall(f, [{ upload: first.upload }]));
+        expect(google.sends).toHaveLength(1);
+      }
       return;
     }
     const result = await answer(call);
@@ -395,9 +399,6 @@ it.each(["tool", "account"] as const)(
     if (by === "tool") await setTool(f, "get_attachment", "deny", f.northwind);
     else await f.mcp.browser.post(`/accounts/${f.northwind.id}/remove`);
     const shown = await page(f, id);
-    expect(shown.state).toEqual({ kind: "ended", by });
-    expect((await row(id))!.arguments).toBeNull();
-    expect((await get(f, id)).status).toBe("refused");
     const text = textOf(await renderPage(shown).text());
     expect(text).toContain(
       by === "tool"
