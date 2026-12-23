@@ -37,7 +37,7 @@ export const failures = {
   },
   not_found: {
     outcome: "refused",
-    label: "Item not found in the account",
+    label: "Item not found",
     message: () => "The requested item does not exist.",
   },
   message_too_large: {
