@@ -65,9 +65,13 @@ export async function deploy(args: readonly string[], io: Io): Promise<boolean> 
     io.log(`This is a new deploy at https://${host}. Before you go on, set up what the README's`);
     io.log(`Deploy section lists, with these values for ${host}:`);
     io.log(`- Google OAuth client redirect URI: https://${host}/google/callback`);
+    io.log(
+      `- Google app's homepage and privacy policy: https://${host} and https://${host}/privacy`,
+    );
     io.log(`- Access application with an Allow policy for your email: ${host}`);
     io.log(`- Access application with a Bypass policy for everyone: ${host}/mcp,`);
-    io.log(`  ${host}/oauth/*, ${host}/.well-known/*, ${host}/uploads/*, and ${host}/downloads/*`);
+    io.log(`  ${host}/oauth/*, ${host}/.well-known/*, ${host}/uploads/*, ${host}/downloads/*,`);
+    io.log(`  and ${host}/privacy`);
   }
   const secrets = await collectSecrets(
     CONFIG_NAMES.filter((name) => !present.includes(name)),
@@ -190,6 +194,7 @@ async function checkServer(host: string, io: Io): Promise<boolean> {
     { path: "/oauth/token", ...refused },
     { path: "/uploads/", ...refused },
     { path: "/downloads/", ...refused },
+    { path: "/privacy", ...exactly(200) },
   ];
   for (const { path, label, ok } of checks) {
     let status = 0;

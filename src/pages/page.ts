@@ -65,6 +65,7 @@ export type Page =
   | { readonly _tag: "Mismatch" }
   | { readonly _tag: "SetupIncomplete"; readonly names: ConfigName[] }
   | { readonly _tag: "Unavailable" }
+  | { readonly _tag: "Privacy" }
   | FramePage
   | ApprovalPageProps;
 

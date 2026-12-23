@@ -25,6 +25,7 @@ const SERVER: Record<string, number> = {
   "/oauth/token": 405,
   "/uploads/": 404,
   "/downloads/": 404,
+  "/privacy": 200,
 };
 const ok = (stdout = ""): Run => ({ code: 0, stdout, stderr: "" });
 
@@ -233,11 +234,16 @@ it("names the missing Bypass application when Access answers /mcp", async () => 
   expect(run.logs).toContain("Cloudflare Access covers /mcp: add it to the Bypass application.");
 });
 
-it.each(["/uploads/", "/downloads/"])("names the missing Bypass path %s too", async (path) => {
-  const run = fake({ statuses: { [path]: 302 } });
-  expect(await deploy([HOST], run.io)).toBe(false);
-  expect(run.logs).toContain(`Cloudflare Access covers ${path}: add it to the Bypass application.`);
-});
+it.each(["/uploads/", "/downloads/", "/privacy"])(
+  "names the missing Bypass path %s too",
+  async (path) => {
+    const run = fake({ statuses: { [path]: 302 } });
+    expect(await deploy([HOST], run.io)).toBe(false);
+    expect(run.logs).toContain(
+      `Cloudflare Access covers ${path}: add it to the Bypass application.`,
+    );
+  },
+);
 
 it("tells the deployer to run again when a new Worker's migrations fail", async () => {
   const run = fake({ workerSecrets: null, env: VALID, fail: "wrangler d1 migrations apply" });
