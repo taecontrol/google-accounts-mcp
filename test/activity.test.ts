@@ -196,6 +196,7 @@ it("keeps a retired tool's stored name readable without hiding the other records
 
 it.each([
   ["refused", "tool_not_allowed", "Tool not allowed"],
+  ["refused", "not_found", "Item not found"],
   ["failed", "account_needs_reconnect", "Account needs reconnect"],
   ["failed", "new_failure", "new_failure"],
   ["refused", "toString", "toString"],
