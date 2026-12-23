@@ -11,6 +11,8 @@ import { NotOwnerPage } from "./not-owner";
 import { MismatchPage } from "./mismatch";
 import { SetupIncompletePage } from "./setup-incomplete";
 import { UnavailablePage } from "./unavailable";
+import { PrivacyPage } from "./privacy";
+import inlineStyles from "../theme.css?inline";
 
 const assets = import.meta.env.DEV
   ? { scripts: ["/@vite/client", "/src/pages/client.tsx"], styles: "/src/styles.css" }
@@ -42,6 +44,8 @@ function pageElement(page: Page) {
       return <SetupIncompletePage {...page} />;
     case "Unavailable":
       return <UnavailablePage />;
+    case "Privacy":
+      return <PrivacyPage />;
   }
 }
 
@@ -63,7 +67,11 @@ export function renderPage(page: Page, init?: ResponseInit): Response {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{PRODUCT}</title>
-        <link rel="stylesheet" href={assets.styles} />
+        {page._tag === "Privacy" ? (
+          <style dangerouslySetInnerHTML={{ __html: inlineStyles }} />
+        ) : (
+          <link rel="stylesheet" href={assets.styles} />
+        )}
         {hydrate && assets.scripts.map((src) => <script key={src} type="module" src={src} />)}
       </head>
       <body>
