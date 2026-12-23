@@ -25,10 +25,34 @@ it("shows everyone the same self-contained policy, whatever the state of the ser
   expect(html).toMatch(/<style>[^<]*\.max-w-2xl/);
 });
 
-it("answers paths under /privacy without naming a missing setting", async () => {
-  const response = await new Browser().get("/privacy/anything", {
-    env: testEnv({ ACCESS_AUDIENCE: undefined }),
-  });
-  expect(response.status).toBe(404);
-  expect(await response.text()).toBe("Not found");
+it("answers HEAD with the policy headers and no body", async () => {
+  const visitor = new Browser();
+  const get = await visitor.get("/privacy");
+  const head = await visitor.request("/privacy", { method: "HEAD" });
+
+  expect(head.status).toBe(200);
+  expect([...head.headers]).toEqual([...get.headers]);
+  expect(head.body).toBeNull();
 });
+
+it.each(["DELETE", "OPTIONS"])(
+  "answers %s on /privacy with 405 and the allowed methods",
+  async (method) => {
+    const response = await new Browser().request("/privacy", { method });
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("GET, HEAD");
+  },
+);
+
+it.each(["GET", "DELETE"])(
+  "answers %s under /privacy without naming a missing setting",
+  async (method) => {
+    const response = await new Browser().request("/privacy/anything", {
+      method,
+      env: testEnv({ ACCESS_AUDIENCE: undefined }),
+    });
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("Not found");
+  },
+);
