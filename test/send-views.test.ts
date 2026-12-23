@@ -521,7 +521,7 @@ it("counts only omitted leaves, keeping body alternatives and attached mail out 
   const f = await sendFixture("forward_message", "ask");
   const raw = fullMessage();
   raw.payload = {
-    ...tree("multipart/mixed", [
+    ...tree("Multipart/Mixed", [
       tree("multipart/alternative", [
         part("text/plain", "Visible body", "0"),
         part("text/html", "<p>Visible body</p>", "1"),

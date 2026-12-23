@@ -90,6 +90,37 @@ it("returns exact bytes when Gmail supplies an unpaired surrogate in the filenam
   expect(resourceBytes(out)).toEqual(CONTENT);
 });
 
+it("reads the body and downloads the PDF in a mixed-case MIME message", async () => {
+  const f = await allowedAttachment();
+  await permission(f, f.personal, true, "read_thread");
+  const raw = {
+    ...message(MESSAGE),
+    payload: tree("Multipart/Mixed", [
+      tree("multipart/Alternative", [
+        part("Text/Plain", "Use <plain> here", "1.0"),
+        part("Text/HTML", "<p>HTML fallback</p>", "1.1"),
+      ]),
+      filePart("Application/PDF"),
+    ]),
+  };
+  google.messageAnswers.set(MESSAGE, () => Response.json(raw));
+  serveThread([raw]);
+  const listed = (await answer(await read(f))) as unknown as ThreadResult;
+  const attachment = {
+    attachment: "2",
+    filename: "menu.pdf",
+    type: "Application/PDF",
+    size: CONTENT.length,
+  };
+  expect
+    .soft(listed.messages[0])
+    .toMatchObject({ text: "Use <plain> here", attachments: [attachment] });
+  const out = await blocks(await download(f));
+  expect(metadata(out)).toEqual({ account: PERSONAL, message: MESSAGE, ...attachment });
+  expect(out.content[1]).toMatchObject({ resource: { mimeType: "Application/PDF" } });
+  expect(resourceBytes(out)).toEqual(CONTENT);
+});
+
 it("downloads every listed position, omitted attachments, and child 0 of a named multipart root", async () => {
   const f = await allowedAttachment();
   await permission(f, f.personal, true, "read_thread");
