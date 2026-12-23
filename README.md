@@ -30,14 +30,14 @@ Set up these first, with your hostname in place of `<host>`:
 
   For Chat, also save a Chat app configuration. Open the Google Chat API's Configuration page in the Google Cloud console, enter an app name, an avatar URL, and a description, and choose who can see the app. Reading Chat works without the configuration. Sending Chat messages and opening direct messages need it.
 
-- **A published Google app.** While the app's publishing status is "Testing", Google disconnects each account 7 days after you connect it. In the Google Auth Platform section of the Google Cloud console:
+- **A published Google app.** Your Google Cloud project has one app, which the OAuth client belongs to. While its publishing status is "Testing", Google disconnects each account 7 days after you connect it, so publish the app before you connect accounts. Publishing does not let anyone else use your server. In the Google Cloud console, open Google Auth Platform:
   1. Choose the user type **External**. The console asks for it when you first set up the app, and the Audience page shows it. Do not choose "Personal": it allows only the Google account that created the app, and you cannot change it later.
-  2. On the Branding page, enter an app name and a support email. Enter `https://<host>` as the homepage and `https://<host>/privacy` as the privacy policy. The server includes that privacy policy page, and it works after you deploy. If the page asks for an authorized domain, enter the domain that you own, such as `example.com`.
-  3. On the Audience page, select **Publish app**. The button stays disabled until Branding has those four values. The status changes to "In production".
+  2. On the Branding page, enter an app name and a support email. Enter `https://<host>` as the homepage and `https://<host>/privacy` as the privacy policy. The server includes that privacy policy page, and it works after you deploy. If the page asks for an authorized domain, enter the domain that you own, such as `example.com` for `mcp.example.com`.
+  3. On the Audience page, select **Publish app**. The button stays disabled until Branding has the app name, the support email, and both URLs. The status changes to "In production".
 
   You do not need Google's verification for personal use with fewer than 100 users. Without it, Google can show a warning that it has not verified the app when you connect an account. You can click through the warning.
 
-  If you connected accounts during "Testing", reconnect each one once on `/accounts` after you publish. Google documents the 7-day limit only for "Testing", but this project has not yet measured how long access lasts after publishing.
+  If you connected accounts during "Testing", reconnect each one once on `https://<host>/accounts` after you publish. Google documents the 7-day limit only for "Testing", but this project has not yet measured how long access lasts after publishing.
 
 - **Two Cloudflare Access self-hosted applications** on `<host>`, both with managed OAuth turned off:
   1. One for the whole hostname, with an Allow policy for your email address only.
