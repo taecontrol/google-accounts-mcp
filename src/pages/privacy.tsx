@@ -50,9 +50,10 @@ export function PrivacyPage() {
                 Deleted after 7 days.
               </Stored>
               <Stored name="Details of accounts and AI app connections">
-                The address, name, Google account ID, and organization's domain of each account, and
-                the settings of each connection. They stay until the owner resets the server, even
-                after the owner removes the account or revokes the connection.
+                The address, name, Google account ID, organization's domain, and granted Google
+                permissions of each account, and the settings of each connection. They stay until
+                the owner resets the server, even after the owner removes the account or revokes the
+                connection.
               </Stored>
               <Stored name="Activity log">
                 The time, app, account, action, and outcome of each request, without the content of

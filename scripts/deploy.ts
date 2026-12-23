@@ -65,9 +65,7 @@ export async function deploy(args: readonly string[], io: Io): Promise<boolean> 
     io.log(`This is a new deploy at https://${host}. Before you go on, set up what the README's`);
     io.log(`Deploy section lists, with these values for ${host}:`);
     io.log(`- Google OAuth client redirect URI: https://${host}/google/callback`);
-    io.log(
-      `- Google app's homepage and privacy policy: https://${host} and https://${host}/privacy`,
-    );
+    io.log(`- Google app's homepage and privacy policy, both: https://${host}/privacy`);
     io.log(`- Access application with an Allow policy for your email: ${host}`);
     io.log(`- Access application with a Bypass policy for everyone: ${host}/mcp,`);
     io.log(`  ${host}/oauth/*, ${host}/.well-known/*, ${host}/uploads/*, ${host}/downloads/*,`);

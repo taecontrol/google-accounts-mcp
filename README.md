@@ -32,8 +32,8 @@ Set up these first, with your hostname in place of `<host>`:
 
 - **A published Google app.** Your Google Cloud project has one app, which the OAuth client belongs to. While its publishing status is "Testing", Google disconnects each account 7 days after you connect it, so publish the app before you connect accounts. Publishing does not let anyone else use your server. In the Google Cloud console, open Google Auth Platform:
   1. Choose the user type **External**. The console asks for it when you first set up the app, and the Audience page shows it. Do not choose "Personal": it allows only the Google account that created the app, and you cannot change it later.
-  2. On the Branding page, enter an app name and a support email. Enter `https://<host>` as the homepage and `https://<host>/privacy` as the privacy policy. The server includes that privacy policy page, and it works after you deploy. If the page asks for an authorized domain, enter the domain that you own, such as `example.com` for `mcp.example.com`.
-  3. On the Audience page, select **Publish app**. The button stays disabled until Branding has the app name, the support email, and both URLs. The status changes to "In production".
+  2. On the Branding page, enter an app name and a support email. Enter `https://<host>/privacy` as both the homepage and the privacy policy. Google wants a homepage that anyone can open, and this is the server's only public page. It works after you deploy. If the page asks for an authorized domain, enter the domain that you own, such as `example.com` for `mcp.example.com`.
+  3. On the Audience page, select **Publish app**. The button stays disabled until Branding has the app name, the support email, the homepage, and the privacy policy. The status changes to "In production".
 
   You do not need Google's verification for personal use with fewer than 100 users. Without it, Google can show a warning that it has not verified the app when you connect an account. You can click through the warning.
 
