@@ -474,7 +474,7 @@ it("serves sender-controlled names and types safely, handles no name and audits 
   expect((await callRows()).map((r) => r.outcome)).toEqual(["success", "refused"]);
 });
 
-it("maps missing messages and positions and missing attachment bytes to not_found", async () => {
+it("maps a missing message to not_found in the account", async () => {
   const f = await allowedAttachment();
   for (const status of [400, 404]) {
     google.messageAnswers.set(MESSAGE, () => new Response(null, { status }));
@@ -484,14 +484,31 @@ it("maps missing messages and positions and missing attachment bytes to not_foun
       `No message "${MESSAGE}" exists in ${PERSONAL}. A message ID works only in the account that returned it.`,
     );
   }
+});
+
+it("reports the searched message when the attachment ID works in another message", async () => {
+  const f = await allowedAttachment();
   serveAttachment();
+  expect(resourceBytes(await blocks(await download(f)))).toEqual(CONTENT);
+  const other = "m-other";
+  google.messageAnswers.set(other, () => Response.json(message(other)));
   await fileError(
-    await download(f, { attachment: "99" }),
+    await download(f, { message: other }),
     "not_found",
-    /No attachment "99" exists/,
+    `No attachment "2" exists in message "${other}" of ${PERSONAL}. An attachment ID works only in the message and account that returned it.`,
   );
-  serveAttachment({ ...filePart(), body: { size: 8, attachmentId: "gone" } });
-  await fileError(await download(f), "not_found", /No attachment "2" exists/);
+  expect(google.attachmentRequests).toEqual([]);
+});
+
+it("reports the searched message when Gmail returns 404 for the attachment bytes", async () => {
+  const f = await allowedAttachment();
+  serveAttachment({ ...filePart(), body: { size: CONTENT.byteLength, attachmentId: "gone" } });
+  await fileError(
+    await download(f),
+    "not_found",
+    `No attachment "2" exists in message "${MESSAGE}" of ${PERSONAL}. An attachment ID works only in the message and account that returned it.`,
+  );
+  expect(google.attachmentRequests).toEqual([`${MESSAGES_URL}/${MESSAGE}/attachments/gone`]);
 });
 
 it("rejects invalid input without Gmail and maps other Gmail failures to google_unavailable", async () => {
@@ -536,6 +553,7 @@ it("rejects invalid input without Gmail and maps other Gmail failures to google_
     await fileError(await download(f), "google_unavailable", unavailableMessage(PERSONAL));
   }
   for (const response of [
+    new Response(null, { status: 410 }),
     new Response(null, { status: 500 }),
     Response.json({ data: 2 }),
     Response.json({ data: "!invalid" }),
