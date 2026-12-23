@@ -350,6 +350,21 @@ it("renders the four image types with lower-case media types and text for named,
   expect(google.attachmentRequests).toEqual([]);
 });
 
+it("decodes a text attachment with a MIME comment and keeps its charset on the download", async () => {
+  const f = await allowedAttachment();
+  const bytes = new Uint8Array([0x6f, 0x6c, 0xe9]);
+  serveAttachment({
+    ...filePart("text/plain", "notes.txt", bytes),
+    headers: [{ name: "Content-Type", value: "text/plain; charset=iso-8859-1 (Latin 1)" }],
+  });
+  const out = await blocks(await download(f, {}, null));
+  const response = await fetchLink(linkOf(out));
+  expect(response.status).toBe(200);
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+  expect.soft(out.content[1]).toEqual({ type: "text", text: "olé" });
+  expect(response.headers.get("Content-Type")).toBe("text/plain; charset=iso-8859-1");
+});
+
 it("decodes UTF-8 or the declared charset, respecting control bytes, quotes and the charset bound", async () => {
   const f = await allowedAttachment();
   const cases = [
@@ -378,6 +393,14 @@ it("decodes UTF-8 or the declared charset, respecting control bytes, quotes and 
       "é",
     ],
     [new Uint8Array([0xe9]), "text/plain; name=owner's-notes.txt; charset=iso-8859-1", "é"],
+    [
+      new Uint8Array([0xe9]),
+      'text/plain (nested (escaped\\) parenthesis); charset="utf-8";); CHARSET (name) = "iso\\-8859-1" (Latin 1); name="notes.txt"',
+      "é",
+    ],
+    [new Uint8Array([0xe9]), "text/plain (hint; charset=iso-8859-1; end)", null],
+    [new Uint8Array([0xe9]), 'text/plain; charset="iso-8859-1 (Latin 1)"', null],
+    [new Uint8Array([0xe9]), "text/plain; charset=iso(comment)-8859-1", null],
   ] as const;
   for (const [bytes, contentType, expected] of cases) {
     const file = filePart("text/plain", "notes.txt", bytes);
