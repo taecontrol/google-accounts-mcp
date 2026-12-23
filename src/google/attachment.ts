@@ -84,7 +84,8 @@ export const findAttachment = (
       notFoundOr("message", input.message),
     );
     const part = attachmentPart(raw, input.attachment);
-    if (part === null) return yield* Effect.fail(notFound("attachment", input.attachment));
+    if (part === null)
+      return yield* Effect.fail(notFound("attachment", input.attachment, input.message));
     return {
       part,
       ...attachmentFields(part),
@@ -103,7 +104,8 @@ export const partBytes = (send: Send, message: string, part: RawPart) =>
         send,
         `messages/${encodeURIComponent(message)}/attachments/${encodeURIComponent(part.body.attachmentId)}`,
         AttachmentBytes,
-        (status) => (status === 404 ? notFound("attachment", part.partId || "0") : unavailable()),
+        (status) =>
+          status === 404 ? notFound("attachment", part.partId || "0", message) : unavailable(),
       );
       data = answer.data;
     }

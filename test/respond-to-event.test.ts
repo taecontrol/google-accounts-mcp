@@ -505,7 +505,7 @@ it("keeps an unreadable patch body unknown and passes the abort signal to each r
   };
   const result = await Effect.runPromise(
     Effect.result(
-      invitation(send, { account: PERSONAL, event: "e1" }).pipe(
+      invitation(send, "e1").pipe(
         Effect.flatMap((found) =>
           answerInvitation(send as Sending, found, {
             account: PERSONAL,

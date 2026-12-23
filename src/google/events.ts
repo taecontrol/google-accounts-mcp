@@ -336,24 +336,16 @@ export const searchEvents = (send: Send, input: SearchEventsInput) =>
     return result;
   });
 
-interface EventContext {
-  readonly account: string;
-  readonly zone: string;
-}
 export const findEvent = (
   send: Send,
   calendar: Calendar,
   event: string,
-  context: EventContext,
+  zone: string,
 ): Effect.Effect<LiveEvent, ToolFailure> => {
-  const missing = () =>
-    new ToolFailure({
-      code: "not_found",
-      said: `No event "${event}" exists in calendar "${calendar.calendar}" of ${context.account}. An event ID works only in the calendar and account that returned it.`,
-    });
+  const missing = () => notFound("event", event, calendar.calendar);
   return get(
     send,
-    `calendars/${encodeURIComponent(calendar.calendar)}/events/${encodeURIComponent(event)}?${new URLSearchParams({ timeZone: canonicalZone(context.zone)! })}`,
+    `calendars/${encodeURIComponent(calendar.calendar)}/events/${encodeURIComponent(event)}?${new URLSearchParams({ timeZone: canonicalZone(zone)! })}`,
     GoogleEvent,
     (status) => (status === 404 || status === 410 ? missing() : unavailable()),
   ).pipe(
@@ -363,18 +355,16 @@ export const findEvent = (
   );
 };
 
-export const eventView = (send: Send, calendar: Calendar, event: string, context: EventContext) =>
-  findEvent(send, calendar, event, context).pipe(
+export const eventView = (send: Send, calendar: Calendar, event: string, zone: string) =>
+  findEvent(send, calendar, event, zone).pipe(
     Effect.map((found) => {
       const ownZone = found.start.timeZone;
       const ownCanonical = ownZone === undefined ? undefined : canonicalZone(ownZone);
       return {
         title: shortJson(found.summary ?? "", 1_000),
-        start: eventTime(found.start, found.end, context.zone).start,
+        start: eventTime(found.start, found.end, zone).start,
         own_zone:
-          ownCanonical !== undefined && ownCanonical !== canonicalZone(context.zone)
-            ? ownZone
-            : undefined,
+          ownCanonical !== undefined && ownCanonical !== canonicalZone(zone) ? ownZone : undefined,
       };
     }),
   );
@@ -386,10 +376,7 @@ export const readEvent = (
   Effect.gen(function* () {
     const ctx = yield* calendarContext(send, input.time_zone);
     const calendar = yield* Effect.fromResult(readableCalendar(ctx, input.calendar, "calendar"));
-    const event = yield* findEvent(send, calendar, input.event, {
-      account: input.account,
-      zone: ctx.zone,
-    });
+    const event = yield* findEvent(send, calendar, input.event, ctx.zone);
     const people = peopleOf(event, input.account, calendar);
     const guests = boundedList(
       people.guests.map((guest) => ({
