@@ -106,13 +106,14 @@ export const addresses = (value: string): string[] => {
 export const attachmentParts = (raw: RawMessage): RawPart[] => {
   const parts: RawPart[] = [];
   const collect = (part: RawPart) => {
-    if (part.mimeType.startsWith("multipart/")) {
+    const mimeType = part.mimeType.toLowerCase();
+    if (mimeType.startsWith("multipart/")) {
       part.parts?.forEach(collect);
       return;
     }
     if (
       part.filename ||
-      (part.body.attachmentId && part.mimeType !== "text/plain" && part.mimeType !== "text/html")
+      (part.body.attachmentId && mimeType !== "text/plain" && mimeType !== "text/html")
     )
       parts.push(part);
   };
@@ -131,10 +132,9 @@ export const attachmentPart = (raw: RawMessage, attachment: string): RawPart | n
 const messageBody = (raw: RawMessage) => {
   const html: BodyPart[] = [];
   const sources = new Map<RawPart, BodyPart>();
-  const source = (part: RawPart): BodyPart => {
+  const source = (part: RawPart, kind: BodyPart["kind"]): BodyPart => {
     const found = sources.get(part);
     if (found) return found;
-    const kind = part.mimeType === "text/plain" ? "plain" : "html";
     const body: BodyPart = {
       kind,
       size: part.body.size,
@@ -148,23 +148,25 @@ const messageBody = (raw: RawMessage) => {
     return body;
   };
   const collect = (part: RawPart) => {
-    if (part.mimeType.startsWith("multipart/")) {
+    const mimeType = part.mimeType.toLowerCase();
+    if (mimeType.startsWith("multipart/")) {
       part.parts?.forEach(collect);
       return;
     }
     if (
-      part.mimeType === "text/html" &&
+      mimeType === "text/html" &&
       part.body.size <= PAGE_BODY_BYTES &&
       part.body.data !== undefined
     )
-      html.push(source(part));
+      html.push(source(part, "html"));
   };
   collect(raw.payload);
   const readable = (body: Body) => body.kind === "alternative" || body.size <= PAGE_BODY_BYTES;
   const hasPlain = (bodies: Body[]) =>
     bodies.some((body) => body.kind === "alternative" || (body.kind === "plain" && readable(body)));
   const select = (part: RawPart): Body[] => {
-    if (part.mimeType === "multipart/alternative") {
+    const mimeType = part.mimeType.toLowerCase();
+    if (mimeType === "multipart/alternative") {
       const alternatives = (part.parts ?? []).map(select);
       const readableHtml = alternatives.find((bodies) =>
         bodies.some((body) => body.kind === "html" && readable(body)),
@@ -178,10 +180,11 @@ const messageBody = (raw: RawMessage) => {
       if (plains.length || readableHtml) return chosen;
       return alternatives.find((bodies) => bodies.some((body) => body.kind === "plain")) ?? chosen;
     }
-    if (part.mimeType.startsWith("multipart/")) return (part.parts ?? []).flatMap(select);
+    if (mimeType.startsWith("multipart/")) return (part.parts ?? []).flatMap(select);
     if (part.filename) return [];
-    if (part.mimeType !== "text/plain" && part.mimeType !== "text/html") return [];
-    return [source(part)];
+    if (mimeType === "text/plain") return [source(part, "plain")];
+    if (mimeType === "text/html") return [source(part, "html")];
+    return [];
   };
   return { body: select(raw.payload), html, sources };
 };
@@ -198,7 +201,7 @@ export const otherParts = (raw: RawMessage): RawPart[] => {
   const files = new Set(attachmentParts(raw));
   const other: RawPart[] = [];
   const collect = (part: RawPart) => {
-    if (part.mimeType.startsWith("multipart/")) part.parts?.forEach(collect);
+    if (part.mimeType.toLowerCase().startsWith("multipart/")) part.parts?.forEach(collect);
     else {
       const source = sources.get(part);
       if (!files.has(part) && (!source || !selected.has(source))) other.push(part);

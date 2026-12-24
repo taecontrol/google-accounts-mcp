@@ -16,7 +16,7 @@ export const WHOLE_SERIES =
 const invalidEvent = (expects: string) =>
   new ToolFailure({ code: "invalid_arguments", field: { name: "event", expects } });
 
-export const invitation = (send: Send, input: { account: string; event: string }) =>
+export const invitation = (send: Send, eventId: string) =>
   Effect.gen(function* () {
     const { calendars } = yield* readCalendarList(send);
     const calendar = calendars.find((entry) => entry.primary);
@@ -27,10 +27,7 @@ export const invitation = (send: Send, input: { account: string; event: string }
           said: "No primary calendar ID is available in this account's Google Calendar list.",
         }),
       );
-    const event = yield* findEvent(send, calendar, input.event, {
-      account: input.account,
-      zone: "UTC",
-    });
+    const event = yield* findEvent(send, calendar, eventId, "UTC");
     if (event.eventType !== undefined && event.eventType !== "default")
       return yield* Effect.fail(
         invalidEvent(
@@ -102,7 +99,7 @@ export const answerInvitation = (
       ),
     );
     if (response.status === 404 || response.status === 410)
-      return yield* Effect.fail(notFound("event", input.event));
+      return yield* Effect.fail(notFound("event", input.event, calendar.calendar));
     if (!response.ok)
       return yield* Effect.fail(
         new ToolFailure({
@@ -188,7 +185,7 @@ export const respondPlan = (
   input: RespondInput,
 ): Effect.Effect<ChangePlan<RespondResult>, ToolFailure> =>
   Effect.gen(function* () {
-    const found = yield* invitation(send, input);
+    const found = yield* invitation(send, input.event);
     const values = yield* invitationValues(found, input).pipe(
       Effect.catch(() => Effect.succeed<ViewValue[]>([])),
     );

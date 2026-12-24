@@ -100,12 +100,16 @@ it.each(
 });
 
 it.each(tools.flatMap((tool) => [404, 410, "cancelled"].map((status) => ({ tool, status }))))(
-  "$tool reports a gone or cancelled event as not_found: $status",
+  "$tool reports the searched calendar when an event exists only in the primary one: $status",
   async ({ tool, status }) => {
     const f = await eventsFixture(tool);
-    calendarFake(list(PRIMARY_CALENDAR));
+    await setTool(f, "read_event", "allow");
+    const calendar = SECONDARY_CALENDAR.id;
+    const calendars = list(PRIMARY_CALENDAR, { ...SECONDARY_CALENDAR, accessRole: "writer" });
+    calendarFake(calendars.clone(), calendars);
     const sent = eventsFake({
-      [PERSONAL]: {
+      [PRIMARY_CALENDAR.id]: { events: { e1: Response.json(eventFixture()) } },
+      [calendar]: {
         events: {
           e1:
             typeof status === "number"
@@ -114,12 +118,19 @@ it.each(tools.flatMap((tool) => [404, 410, "cancelled"].map((status) => ({ tool,
         },
       },
     });
+    expect(await answer(await readEventCall(f))).toMatchObject({
+      calendar: PRIMARY_CALENDAR.id,
+      event: "e1",
+    });
     await expectError(
-      await eventChangeCall(f, tool, tool === "update_event" ? { title: "Changed" } : {}),
+      await eventChangeCall(f, tool, {
+        calendar,
+        ...(tool === "update_event" ? { title: "Changed" } : {}),
+      }),
       "not_found",
-      /No event "e1".*\. An event ID works only in the account that returned it\./,
+      `No event "e1" exists in calendar "${calendar}" of ${PERSONAL}. An event ID works only in the calendar and account that returned it.`,
     );
-    expect(sent.map((r) => r.method)).toEqual(["GET"]);
+    expect(sent.map((r) => r.method)).toEqual(["GET", "GET"]);
   },
 );
 
@@ -234,7 +245,7 @@ it("a repeated delete reads cancelled and returns not_found without a second wri
   expect(sent.map((r) => r.method)).toEqual(["GET", "DELETE", "GET"]);
 });
 
-it.each(["past start", "moved before now", "future"])(
+it.each(["past start", "moved before now", "future", "missing"])(
   "checks a whole series before deleting: %s",
   async (kind) => {
     const f = await eventsFixture("delete_event");
@@ -253,11 +264,19 @@ it.each(["past start", "moved before now", "future"])(
           ),
         },
         instances: {
-          series: list(
-            ...(kind === "moved before now"
-              ? [{ id: "series_20301120T140000Z", start: { dateTime: "2030-11-08T14:00:00Z" } }]
-              : []),
-          ),
+          series:
+            kind === "missing"
+              ? new Response(null, { status: 404 })
+              : list(
+                  ...(kind === "moved before now"
+                    ? [
+                        {
+                          id: "series_20301120T140000Z",
+                          start: { dateTime: "2030-11-08T14:00:00Z" },
+                        },
+                      ]
+                    : []),
+                ),
         },
         delete: { series: new Response(null, { status: 204 }) },
       },
@@ -269,6 +288,12 @@ it.each(["past start", "moved before now", "future"])(
         calendar: PERSONAL,
         event: "series",
       });
+    else if (kind === "missing")
+      await expectError(
+        response,
+        "not_found",
+        `No event "series" exists in calendar "${PRIMARY_CALENDAR.id}" of ${PERSONAL}. An event ID works only in the calendar and account that returned it.`,
+      );
     else
       await expectError(
         response,
@@ -384,24 +409,34 @@ it.each(tools.flatMap((tool) => ["timeZone", "send_updates"].map((field) => ({ t
   },
 );
 
-it.each(tools)("$tool reports a 410 on the write as a known not_found", async (tool) => {
-  const f = await eventsFixture(tool);
-  calendarFake(list(PRIMARY_CALENDAR));
-  const sent = eventsFake({
-    [PERSONAL]: {
-      events: { e1: Response.json(eventFixture()) },
-      patch: { e1: new Response(null, { status: 410 }) },
-      delete: { e1: new Response(null, { status: 410 }) },
-    },
-  });
-  await expectError(
-    await eventChangeCall(f, tool, tool === "update_event" ? { title: "Changed" } : {}),
-    "not_found",
-    /No event "e1"/,
-  );
-  expect(sent.map((r) => r.method)).toEqual(["GET", tool === "update_event" ? "PATCH" : "DELETE"]);
-  expect((await callRows()).at(-1)).toMatchObject({ outcome: "refused", reason: "not_found" });
-});
+it.each(tools.flatMap((tool) => [404, 410].map((status) => ({ tool, status }))))(
+  "$tool reports the searched calendar after a $status on the write",
+  async ({ tool, status }) => {
+    const f = await eventsFixture(tool);
+    const calendar = SECONDARY_CALENDAR.id;
+    calendarFake(list(PRIMARY_CALENDAR, { ...SECONDARY_CALENDAR, accessRole: "writer" }));
+    const sent = eventsFake({
+      [calendar]: {
+        events: { e1: Response.json(eventFixture()) },
+        patch: { e1: new Response(null, { status }) },
+        delete: { e1: new Response(null, { status }) },
+      },
+    });
+    await expectError(
+      await eventChangeCall(f, tool, {
+        calendar,
+        ...(tool === "update_event" ? { title: "Changed" } : {}),
+      }),
+      "not_found",
+      `No event "e1" exists in calendar "${calendar}" of ${PERSONAL}. An event ID works only in the calendar and account that returned it.`,
+    );
+    expect(sent.map((r) => r.method)).toEqual([
+      "GET",
+      tool === "update_event" ? "PATCH" : "DELETE",
+    ]);
+    expect((await callRows()).at(-1)).toMatchObject({ outcome: "refused", reason: "not_found" });
+  },
+);
 
 it("keeps unknown fields ignored on read_event, where the strict input policy is not enabled", async () => {
   const f = await eventsFixture("read_event");

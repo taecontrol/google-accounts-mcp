@@ -193,16 +193,21 @@ it("records source account IDs once even for hidden sources, and no agent addres
   expect(calls.map((call) => call.outcome)).toEqual(["success", "refused", "refused", "success"]);
   expect(JSON.stringify(calls)).not.toContain(NORTHWIND);
 });
-it.each(["message", "attachment", "refresh"])(
+it.each(["message", "attachment", "attachment bytes", "refresh"])(
   "names the source for a %s failure and lets the same call run after recovery",
   async (kind) => {
     const f = await attaching();
     await setTool(f, "get_attachment", "allow", f.northwind);
     if (kind === "message")
       google.messageAnswers.set(copy.message, () => new Response(null, { status: 404 }));
-    if (kind === "attachment") {
+    if (kind === "attachment" || kind === "attachment bytes") {
       const { filePart, serveAttachment } = await import("./support/uploads");
-      serveAttachment({ ...filePart(), partId: "3" });
+      const file = filePart();
+      serveAttachment(
+        kind === "attachment"
+          ? { ...file, partId: "3" }
+          : { ...file, body: { size: file.body.size, attachmentId: "gone" } },
+      );
     }
     if (kind === "refresh") {
       await env.DB.prepare("UPDATE accounts SET access_expires_at = 1 WHERE id = ?")
@@ -215,9 +220,9 @@ it.each(["message", "attachment", "refresh"])(
       kind === "refresh" ? "account_needs_reconnect" : "not_found",
       kind === "message"
         ? `No message "${copy.message}" exists in ${NORTHWIND}. A message ID works only in the account that returned it.`
-        : kind === "attachment"
-          ? `No attachment "2" exists in ${NORTHWIND}. An attachment ID works only in the account that returned it.`
-          : `Ask the owner to reconnect ${NORTHWIND} at ${ORIGIN}/accounts.`,
+        : kind === "refresh"
+          ? `Ask the owner to reconnect ${NORTHWIND} at ${ORIGIN}/accounts.`
+          : `No attachment "2" exists in message "${copy.message}" of ${NORTHWIND}. An attachment ID works only in the message and account that returned it.`,
     );
     expect(await onceRows()).toEqual([]);
     noWrites();

@@ -22,8 +22,22 @@ export interface Found extends Attachment {
   subject: string;
   date: number;
 }
+const endOfComment = (value: string, start: number): number => {
+  let depth = 1;
+  for (let i = start + 1; i < value.length; i++) {
+    const char = value[i];
+    if (char === "\\") i++;
+    else if (char === "(") depth++;
+    else if (char === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return value.length;
+};
 export const charsetOf = (value: string): string | null => {
   let start = 0;
+  let prefix = "";
   let quoted = false;
   let escaped = false;
   for (let i = 0; i <= value.length; i++) {
@@ -38,9 +52,16 @@ export const charsetOf = (value: string): string | null => {
         continue;
       }
       if (char === '"') quoted = !quoted;
+      if (!quoted && char === "(") {
+        prefix += value.slice(start, i) + " ";
+        i = endOfComment(value, i);
+        start = i + 1;
+        continue;
+      }
     }
     if (i !== value.length && (char !== ";" || quoted)) continue;
-    const parameter = value.slice(start, i);
+    const parameter = prefix + value.slice(start, i);
+    prefix = "";
     start = i + 1;
     const equal = parameter.indexOf("=");
     if (equal < 0 || parameter.slice(0, equal).trim().toLowerCase() !== "charset") continue;
@@ -63,7 +84,8 @@ export const findAttachment = (
       notFoundOr("message", input.message),
     );
     const part = attachmentPart(raw, input.attachment);
-    if (part === null) return yield* Effect.fail(notFound("attachment", input.attachment));
+    if (part === null)
+      return yield* Effect.fail(notFound("attachment", input.attachment, input.message));
     return {
       part,
       ...attachmentFields(part),
@@ -82,7 +104,8 @@ export const partBytes = (send: Send, message: string, part: RawPart) =>
         send,
         `messages/${encodeURIComponent(message)}/attachments/${encodeURIComponent(part.body.attachmentId)}`,
         AttachmentBytes,
-        (status) => (status === 404 ? notFound("attachment", part.partId || "0") : unavailable()),
+        (status) =>
+          status === 404 ? notFound("attachment", part.partId || "0", message) : unavailable(),
       );
       data = answer.data;
     }

@@ -90,6 +90,37 @@ it("returns exact bytes when Gmail supplies an unpaired surrogate in the filenam
   expect(resourceBytes(out)).toEqual(CONTENT);
 });
 
+it("reads the body and downloads the PDF in a mixed-case MIME message", async () => {
+  const f = await allowedAttachment();
+  await permission(f, f.personal, true, "read_thread");
+  const raw = {
+    ...message(MESSAGE),
+    payload: tree("Multipart/Mixed", [
+      tree("multipart/Alternative", [
+        part("Text/Plain", "Use <plain> here", "1.0"),
+        part("Text/HTML", "<p>HTML fallback</p>", "1.1"),
+      ]),
+      filePart("Application/PDF"),
+    ]),
+  };
+  google.messageAnswers.set(MESSAGE, () => Response.json(raw));
+  serveThread([raw]);
+  const listed = (await answer(await read(f))) as unknown as ThreadResult;
+  const attachment = {
+    attachment: "2",
+    filename: "menu.pdf",
+    type: "Application/PDF",
+    size: CONTENT.length,
+  };
+  expect
+    .soft(listed.messages[0])
+    .toMatchObject({ text: "Use <plain> here", attachments: [attachment] });
+  const out = await blocks(await download(f));
+  expect(metadata(out)).toEqual({ account: PERSONAL, message: MESSAGE, ...attachment });
+  expect(out.content[1]).toMatchObject({ resource: { mimeType: "Application/PDF" } });
+  expect(resourceBytes(out)).toEqual(CONTENT);
+});
+
 it("downloads every listed position, omitted attachments, and child 0 of a named multipart root", async () => {
   const f = await allowedAttachment();
   await permission(f, f.personal, true, "read_thread");
@@ -350,6 +381,21 @@ it("renders the four image types with lower-case media types and text for named,
   expect(google.attachmentRequests).toEqual([]);
 });
 
+it("decodes a text attachment with a MIME comment and keeps its charset on the download", async () => {
+  const f = await allowedAttachment();
+  const bytes = new Uint8Array([0x6f, 0x6c, 0xe9]);
+  serveAttachment({
+    ...filePart("text/plain", "notes.txt", bytes),
+    headers: [{ name: "Content-Type", value: "text/plain; charset=iso-8859-1 (Latin 1)" }],
+  });
+  const out = await blocks(await download(f, {}, null));
+  const response = await fetchLink(linkOf(out));
+  expect(response.status).toBe(200);
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+  expect.soft(out.content[1]).toEqual({ type: "text", text: "olé" });
+  expect(response.headers.get("Content-Type")).toBe("text/plain; charset=iso-8859-1");
+});
+
 it("decodes UTF-8 or the declared charset, respecting control bytes, quotes and the charset bound", async () => {
   const f = await allowedAttachment();
   const cases = [
@@ -378,6 +424,14 @@ it("decodes UTF-8 or the declared charset, respecting control bytes, quotes and 
       "é",
     ],
     [new Uint8Array([0xe9]), "text/plain; name=owner's-notes.txt; charset=iso-8859-1", "é"],
+    [
+      new Uint8Array([0xe9]),
+      'text/plain (nested (escaped\\) parenthesis); charset="utf-8";); CHARSET (name) = "iso\\-8859-1" (Latin 1); name="notes.txt"',
+      "é",
+    ],
+    [new Uint8Array([0xe9]), "text/plain (hint; charset=iso-8859-1; end)", null],
+    [new Uint8Array([0xe9]), 'text/plain; charset="iso-8859-1 (Latin 1)"', null],
+    [new Uint8Array([0xe9]), "text/plain; charset=iso(comment)-8859-1", null],
   ] as const;
   for (const [bytes, contentType, expected] of cases) {
     const file = filePart("text/plain", "notes.txt", bytes);
@@ -420,7 +474,7 @@ it("serves sender-controlled names and types safely, handles no name and audits 
   expect((await callRows()).map((r) => r.outcome)).toEqual(["success", "refused"]);
 });
 
-it("maps missing messages and positions and missing attachment bytes to not_found", async () => {
+it("maps a missing message to not_found in the account", async () => {
   const f = await allowedAttachment();
   for (const status of [400, 404]) {
     google.messageAnswers.set(MESSAGE, () => new Response(null, { status }));
@@ -430,14 +484,31 @@ it("maps missing messages and positions and missing attachment bytes to not_foun
       `No message "${MESSAGE}" exists in ${PERSONAL}. A message ID works only in the account that returned it.`,
     );
   }
+});
+
+it("reports the searched message when the attachment ID works in another message", async () => {
+  const f = await allowedAttachment();
   serveAttachment();
+  expect(resourceBytes(await blocks(await download(f)))).toEqual(CONTENT);
+  const other = "m-other";
+  google.messageAnswers.set(other, () => Response.json(message(other)));
   await fileError(
-    await download(f, { attachment: "99" }),
+    await download(f, { message: other }),
     "not_found",
-    /No attachment "99" exists/,
+    `No attachment "2" exists in message "${other}" of ${PERSONAL}. An attachment ID works only in the message and account that returned it.`,
   );
-  serveAttachment({ ...filePart(), body: { size: 8, attachmentId: "gone" } });
-  await fileError(await download(f), "not_found", /No attachment "2" exists/);
+  expect(google.attachmentRequests).toEqual([]);
+});
+
+it("reports the searched message when Gmail returns 404 for the attachment bytes", async () => {
+  const f = await allowedAttachment();
+  serveAttachment({ ...filePart(), body: { size: CONTENT.byteLength, attachmentId: "gone" } });
+  await fileError(
+    await download(f),
+    "not_found",
+    `No attachment "2" exists in message "${MESSAGE}" of ${PERSONAL}. An attachment ID works only in the message and account that returned it.`,
+  );
+  expect(google.attachmentRequests).toEqual([`${MESSAGES_URL}/${MESSAGE}/attachments/gone`]);
 });
 
 it("rejects invalid input without Gmail and maps other Gmail failures to google_unavailable", async () => {
@@ -482,6 +553,7 @@ it("rejects invalid input without Gmail and maps other Gmail failures to google_
     await fileError(await download(f), "google_unavailable", unavailableMessage(PERSONAL));
   }
   for (const response of [
+    new Response(null, { status: 410 }),
     new Response(null, { status: 500 }),
     Response.json({ data: 2 }),
     Response.json({ data: "!invalid" }),

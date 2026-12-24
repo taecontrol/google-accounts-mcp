@@ -1547,10 +1547,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
           const calendar = yield* Effect.fromResult(
             readableCalendar(ctx, args.calendar, "calendar"),
           );
-          const event = yield* eventView(send, calendar, args.event, {
-            account: normalizeEmail(args.account)!,
-            zone: ctx.zone,
-          });
+          const event = yield* eventView(send, calendar, args.event, ctx.zone);
           return [
             {
               name: "Calendar",
@@ -1674,9 +1671,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
             ]),
       ],
       values: (args, send) =>
-        invitation(send, { ...args, account: normalizeEmail(args.account)! }).pipe(
-          Effect.flatMap((found) => invitationValues(found, args)),
-        ),
+        invitation(send, args.event).pipe(Effect.flatMap((found) => invitationValues(found, args))),
     },
     run: (send, account, args, approval) =>
       runChange(respondPlan(send, { ...args, account: account.email }), approval),

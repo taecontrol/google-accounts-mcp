@@ -99,14 +99,14 @@ const readForChange = (send: Send, input: ChangeInput) =>
   Effect.gen(function* () {
     const ctx = yield* calendarContext(send, input.time_zone);
     const calendar = yield* Effect.fromResult(writableCalendar(ctx, input.calendar));
+    const missing = () => notFound("event", input.event, calendar.calendar);
     const event = yield* get(
       send,
       `calendars/${encodeURIComponent(calendar.calendar)}/events/${encodeURIComponent(input.event)}?${new URLSearchParams({ timeZone: canonicalZone(ctx.zone) ?? ctx.zone })}`,
       GoogleEvent,
-      (status) =>
-        status === 404 || status === 410 ? notFound("event", input.event) : unavailable(),
+      (status) => (status === 404 || status === 410 ? missing() : unavailable()),
     );
-    if (event.status === "cancelled") return yield* Effect.fail(notFound("event", input.event));
+    if (event.status === "cancelled") return yield* Effect.fail(missing());
     if (!event.organizer)
       return yield* Effect.fail(
         invalid(
@@ -378,7 +378,7 @@ const writeChange = (
       status === 412
         ? changedWhileRunning()
         : status === 404 || status === 410
-          ? notFound("event", input.event)
+          ? notFound("event", input.event, read.calendar.calendar)
           : unavailable(),
   }).pipe(
     Effect.mapError((failure) => {
@@ -508,7 +508,9 @@ export const deletePlan = (
           nextPageToken: Schema.optionalKey(Schema.NonEmptyString),
         }),
         (status) =>
-          status === 404 || status === 410 ? notFound("event", input.event) : unavailable(),
+          status === 404 || status === 410
+            ? notFound("event", input.event, calendar.calendar)
+            : unavailable(),
       );
       if (instances.items?.length || instances.nextPageToken !== undefined)
         return yield* Effect.fail(pastSeries());

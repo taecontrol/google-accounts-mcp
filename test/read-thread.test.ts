@@ -100,12 +100,12 @@ it("selects bodies from the observed MIME trees and joins text around attachment
   };
   const alternative = tree("multipart/alternative", [plain, html]);
   const deferred = {
-    ...part("text/plain", "", "0"),
+    ...part("Text/Plain", "", "0"),
     body: { size: 2, attachmentId: "blank-plain" },
   };
   google.attachmentAnswers.set("blank-plain", () => HttpResponse.json({ data: bytes("  ") }));
   const deferredHtml = {
-    ...part("text/html", "", "1"),
+    ...part("Text/HTML", "", "1"),
     body: { size: 11, attachmentId: "fallback-html" },
   };
   google.attachmentAnswers.set("fallback-html", () =>

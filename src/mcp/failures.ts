@@ -37,7 +37,7 @@ export const failures = {
   },
   not_found: {
     outcome: "refused",
-    label: "Item not found in the account",
+    label: "Item not found",
     message: () => "The requested item does not exist.",
   },
   message_too_large: {
@@ -151,17 +151,19 @@ export type FailureCode = keyof typeof failures;
 export const reasonLabel = (code: string): string =>
   Object.hasOwn(failures, code) ? failures[code as FailureCode].label : code;
 
-export type Missing =
-  | "thread"
-  | "message"
-  | "draft"
-  | "attachment"
-  | "label"
-  | "calendar"
-  | "event"
-  | "conversation";
-export const notFound = (kind: Missing, id: string | readonly string[]): ToolFailure =>
-  new ToolFailure({ code: "not_found", missing: { kind, id } });
+export type Missing = "thread" | "message" | "draft" | "label" | "calendar" | "conversation";
+type MissingItem =
+  | { kind: Missing; id: string | readonly string[] }
+  | { kind: "attachment" | "event"; id: string; parent: string };
+export const notFound = (
+  ...[kind, id, parent]:
+    | [kind: Missing, id: string | readonly string[]]
+    | [kind: "attachment" | "event", id: string, parent: string]
+): ToolFailure =>
+  new ToolFailure({
+    code: "not_found",
+    missing: kind === "attachment" || kind === "event" ? { kind, id, parent } : { kind, id },
+  });
 export const messageTooLarge = (
   over:
     | { bytes: number; limit: number }
@@ -195,7 +197,7 @@ type FailureData = {
     | null;
   unsendable?: { draft: string | null };
   said?: string;
-  missing?: { kind: Missing; id: string | readonly string[] };
+  missing?: MissingItem;
   field?: { name: string; expects: string };
 } & (
   | {
@@ -217,7 +219,13 @@ type FailureData = {
 export const ToolFailure = Data.TaggedError("ToolFailure")<FailureData>;
 export type ToolFailure = InstanceType<typeof ToolFailure>;
 
-const missingMessage = ({ kind, id }: NonNullable<ToolFailure["missing"]>, email: string) => {
+const missingMessage = (missing: MissingItem, email: string) => {
+  if ("parent" in missing) {
+    const { kind, id, parent } = missing;
+    const scope = kind === "attachment" ? "message" : "calendar";
+    return `No ${kind} "${id}" exists in ${scope} "${parent}" of ${email}. An ${kind} ID works only in the ${scope} and account that returned it.`;
+  }
+  const { kind, id } = missing;
   const ids = typeof id === "string" ? [id] : id;
   const subject =
     ids.length === 1
@@ -225,8 +233,7 @@ const missingMessage = ({ kind, id }: NonNullable<ToolFailure["missing"]>, email
       : `None of the ${kind}s ${ids.map((id) => `"${id}"`).join(", ")}`;
   if (kind === "conversation")
     return `${subject} exists in ${email}, or the account cannot see it.`;
-  const article = kind === "attachment" || kind === "event" ? "An" : "A";
-  return `${subject} exists in ${email}. ${article} ${kind} ID works only in the account that returned it.`;
+  return `${subject} exists in ${email}. A ${kind} ID works only in the account that returned it.`;
 };
 const fieldMessage = (field: NonNullable<ToolFailure["field"]>) =>
   `The ${field.name} field must be ${field.expects}.`;

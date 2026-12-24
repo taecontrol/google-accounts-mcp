@@ -393,8 +393,9 @@ it.each([412, 404, 410, 400, 403, 429, 500, 503, 302])(
   "maps a patch refusal %s without retrying and keeps 412 a known outcome",
   async (status) => {
     const f = await eventsFixture("respond_to_event");
-    calendarFake(list(PRIMARY_CALENDAR));
-    eventsFake({ [PERSONAL]: { events: { e1: Response.json(invitationFixture()) } } });
+    const calendar = "primary-calendar+id@example.com";
+    calendarFake(list({ ...PRIMARY_CALENDAR, id: calendar }));
+    eventsFake({ [calendar]: { events: { e1: Response.json(invitationFixture()) } } });
     const patches = patchEventsFake(new Response(null, { status }));
     const code = status === 404 || status === 410 ? "not_found" : "google_unavailable";
     const unknown = status < 400 || status >= 500;
@@ -404,7 +405,7 @@ it.each([412, 404, 410, 400, 403, 429, 500, 503, 302])(
       status === 412
         ? /event changed.*Google did not change.*Call again/
         : status === 404 || status === 410
-          ? /No event/
+          ? `No event "e1" exists in calendar "${calendar}" of ${PERSONAL}. An event ID works only in the calendar and account that returned it.`
           : unknown
             ? unconfirmedMessage(PERSONAL)
             : /Google could not complete/,
@@ -504,7 +505,7 @@ it("keeps an unreadable patch body unknown and passes the abort signal to each r
   };
   const result = await Effect.runPromise(
     Effect.result(
-      invitation(send, { account: PERSONAL, event: "e1" }).pipe(
+      invitation(send, "e1").pipe(
         Effect.flatMap((found) =>
           answerInvitation(send as Sending, found, {
             account: PERSONAL,
