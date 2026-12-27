@@ -1,7 +1,7 @@
 import { endApprovals, changeGuard } from "../approvals/store";
 import { Effect } from "effect";
 import { first, Unavailable, WriteUncertain } from "../db";
-import type { Owner } from "../owner/owner";
+import { pinnedOwnerWhere, type Owner } from "../owner/owner";
 import type { AccountId } from "../accounts/model";
 import type { ConnectionId } from "../connections/model";
 import { activeWhere } from "../connections/store";
@@ -74,7 +74,7 @@ export const setPermission = (
             .prepare(`SELECT c.state, c.expires_at,
         EXISTS (SELECT 1 FROM accounts a WHERE a.id = ?2 AND a.generation = ?3 AND a.state = 'live') AS account_exists
         FROM connections c WHERE c.id = ?1 AND c.generation = ?3
-        AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = ?3 AND o.email = ?4)`)
+        AND ${pinnedOwnerWhere("?3", "?4")}`)
             .bind(change.connectionId, change.accountId, owner.generation, owner.email),
         ]),
       catch: () => new WriteUncertain(),

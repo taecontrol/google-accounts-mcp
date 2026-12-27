@@ -4,7 +4,7 @@ import type { Name } from "../names";
 import { Data, Effect } from "effect";
 import { first, Unavailable, WriteUncertain } from "../db";
 import type { OwnerEmail } from "../email";
-import type { Owner } from "../owner/owner";
+import { pinnedOwnerWhere, type Owner } from "../owner/owner";
 import {
   APP_LABELS,
   type ActiveConnection,
@@ -19,7 +19,7 @@ export class NotActive extends Data.TaggedError("NotActive") {}
 export const IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 
 export const activeWhere = ({ now, ownerEmail }: { now: string; ownerEmail: string }): string =>
-  `c.state = 'active' AND c.expires_at > ${now} AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = c.generation AND o.email = ${ownerEmail})`;
+  `c.state = 'active' AND c.expires_at > ${now} AND ${pinnedOwnerWhere("c.generation", ownerEmail)}`;
 
 export const redeem = (
   db: D1Database,
@@ -115,7 +115,7 @@ export const connectionsStatement = (
           WHERE a.generation = listed.generation AND ${permittedWhere({ connection: "listed.id", now: "?3", ownerEmail: "?2" })}
           ORDER BY a.created_at, a.id)) AS can_see
         FROM connections listed WHERE listed.generation = ?1
-        AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = listed.generation AND o.email = ?2)
+        AND ${pinnedOwnerWhere("listed.generation", "?2")}
         ${id === undefined ? "" : "AND listed.id = ?4"}
         ORDER BY CASE WHEN listed.state = 'active' AND listed.expires_at > ?3 THEN 0 ELSE 1 END,
         CASE WHEN listed.state = 'active' AND listed.expires_at > ?3 THEN listed.created_at ELSE COALESCE(listed.revoked_at, listed.expires_at) END DESC, listed.id`)
@@ -184,7 +184,7 @@ const action = (
     const ended = yield* first(
       db,
       `SELECT c.id FROM connections c WHERE c.id = ?1 AND c.generation = ?2
-    AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = c.generation AND o.email = ?3)`,
+    AND ${pinnedOwnerWhere("c.generation", "?3")}`,
       [id, owner.generation, owner.email],
     );
     return ended ? ("already_ended" as const) : ("not_found" as const);

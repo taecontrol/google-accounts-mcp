@@ -6,7 +6,7 @@ import {
 } from "../uploads/store";
 import { Effect, Schema } from "effect";
 import { Unavailable, WriteUncertain } from "../db";
-import type { Owner } from "../owner/owner";
+import { pinnedOwnerWhere, type Owner } from "../owner/owner";
 import { allowedAccountColumns } from "../accounts/store";
 import { activeWhere } from "../connections/store";
 import { permittedWhere } from "../permissions/store";
@@ -124,7 +124,7 @@ export interface ApprovalContext {
   owner: Owner;
 }
 const ownerGuard = (generation: string, email: string) =>
-  `approvals.generation = ${generation} AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = approvals.generation AND o.email = ${email})`;
+  `approvals.generation = ${generation} AND ${pinnedOwnerWhere("approvals.generation", email)}`;
 const usable = (connection: string, generation: string, uses: string, now: string, email: string) =>
   `EXISTS (SELECT 1 FROM connections c WHERE c.id = ${connection} AND c.generation = ${generation} AND ${activeWhere({ now, ownerEmail: email })})
    AND NOT EXISTS (SELECT 1 FROM json_each(${uses}) u WHERE NOT EXISTS (
@@ -460,7 +460,7 @@ export function changeGuard(
     case "connection":
       return `EXISTS (SELECT 1 FROM connections c WHERE c.id = ${p.connection} AND c.generation = ${p.generation} AND ${activeWhere(p)})`;
     case "account":
-      return `EXISTS (SELECT 1 FROM accounts a WHERE a.id = ${p.account} AND a.state = 'live' AND a.generation = ${p.generation} AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = a.generation AND o.email = ${p.ownerEmail}))`;
+      return `EXISTS (SELECT 1 FROM accounts a WHERE a.id = ${p.account} AND a.state = 'live' AND a.generation = ${p.generation} AND ${pinnedOwnerWhere("a.generation", p.ownerEmail)})`;
     case "tool":
       return `EXISTS (SELECT 1 FROM accounts a JOIN connections c ON c.id = ${p.connection} WHERE a.id = ${p.account} AND a.state = 'live' AND a.generation = ${p.generation} AND c.generation = ${p.generation} AND ${activeWhere(p)})`;
   }
