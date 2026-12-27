@@ -55,6 +55,30 @@ it("returns each thread's subject, sender, date, snippet as text, message count 
   });
 });
 
+it("marks a thread unread when any message is unread, not only its first or last", async () => {
+  const f = await allowed();
+  const message = (id: string, labelIds: string[]) => ({
+    id,
+    internalDate: "1794390096000",
+    labelIds,
+    payload: { headers: [{ name: "From", value: "Sam <sam@example.com>" }] },
+  });
+  google.threadAnswers.set(THREAD_LIST.threads[0]!.id, () =>
+    HttpResponse.json({
+      messages: [
+        message("m1", ["INBOX"]),
+        message("m2", ["UNREAD", "INBOX"]),
+        message("m3", ["INBOX"]),
+      ],
+    }),
+  );
+  const rpc = await rpcResult(await search(f, { query: "a" }));
+  const found = JSON.parse((rpc.content as Array<{ text: string }>)[0]!.text) as {
+    threads: Array<{ unread: boolean }>;
+  };
+  expect(found.threads.map((thread) => thread.unread)).toEqual([true, false]);
+});
+
 it("sends the limit and the page to Gmail, and returns no next_page when Gmail gives none", async () => {
   const f = await allowed();
   google.threadListAnswers.push(() => HttpResponse.json({ resultSizeEstimate: 0 }));
