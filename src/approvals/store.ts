@@ -342,6 +342,11 @@ export const readApproval = (
     catch: () => new WriteUncertain(),
   });
 
+const credentialsStatement = (db: D1Database, where: string) =>
+  db.prepare(`SELECT ${allowedAccountColumns}
+      FROM approvals JOIN json_each(approvals.uses) u JOIN accounts a ON a.id = json_extract(u.value,'$.account') AND a.generation = approvals.generation
+      WHERE ${where}`);
+
 export const viewCredential = (
   ctx: ApprovalContext,
   id: ApprovalId,
@@ -349,10 +354,10 @@ export const viewCredential = (
 ): Effect.Effect<ReadonlyArray<unknown>, Unavailable> =>
   Effect.tryPromise({
     try: () =>
-      ctx.db
-        .prepare(`SELECT ${allowedAccountColumns}
-      FROM approvals JOIN json_each(approvals.uses) u JOIN accounts a ON a.id = json_extract(u.value,'$.account') AND a.generation = approvals.generation
-      WHERE approvals.id = ?1 AND ${ownerGuard("?2", "?3")} AND approvals.state = 'waiting' AND ?4 < approvals.expires_at AND ${rowUsable("?4", "?3")}`)
+      credentialsStatement(
+        ctx.db,
+        `approvals.id = ?1 AND ${ownerGuard("?2", "?3")} AND approvals.state = 'waiting' AND ?4 < approvals.expires_at AND ${rowUsable("?4", "?3")}`,
+      )
         .bind(id, ctx.owner.generation, ctx.owner.email, now)
         .all<unknown>()
         .then((result) => result.results),
@@ -387,11 +392,7 @@ export const decideApproval = (ctx: ApprovalContext, decision: Omit<Decision, "c
       const batch = await ctx.db.batch([
         decisionStatement(ctx, input),
         audit(ctx.db, where, input.action === "approve" ? "NULL" : "'rejected'", values),
-        ctx.db
-          .prepare(`SELECT ${allowedAccountColumns}
-        FROM approvals JOIN json_each(approvals.uses) u JOIN accounts a ON a.id = json_extract(u.value,'$.account') AND a.generation = approvals.generation
-        WHERE ${where} AND approvals.state = 'approved'`)
-          .bind(...values),
+        credentialsStatement(ctx.db, `${where} AND approvals.state = 'approved'`).bind(...values),
       ]);
       return batch[0]!.results.length > 0
         ? {
