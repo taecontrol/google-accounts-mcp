@@ -115,6 +115,27 @@ it("covers a note's text, warning and order in the view digest", async () => {
   expect(new Set(digests).size).toBe(4);
 });
 
+it("runs nothing when a note changes after the page showed it", async () => {
+  serveThread([message()]);
+  const f = await asking();
+  const original = readTool.view;
+  let text = "This call reads this thread.";
+  readTool.view = { ...original, notes: () => [{ text, warning: false }] };
+  const run = vi.spyOn(readTool, "run");
+  try {
+    const shown = await page(f, f.id);
+    if (shown.state.kind !== "waiting") throw new Error("Expected waiting");
+    text = "This call reads all messages of this thread.";
+    const props = await decided(await post(f, f.id, "approve", { digest: shown.state.digest! }));
+    expect(props.state).toMatchObject({ kind: "waiting", shown: true, changed: true });
+    expect(props.request.notes).toEqual([{ text, warning: false }]);
+    expect(run).not.toHaveBeenCalled();
+    expect((await callRows()).map((r) => r.outcome)).toEqual(["pending"]);
+  } finally {
+    readTool.view = original;
+  }
+});
+
 it.each(["404", "500", "page", "account"])(
   "hides Approve for %s while Reject still works",
   async (failure) => {
