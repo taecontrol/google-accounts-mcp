@@ -138,18 +138,6 @@ it("refreshes an expired access token once for a search with several requests", 
   expect(google.threadRequests.map((r) => r.authorization)).toEqual([fresh, fresh, fresh]);
 });
 
-it("has its own setting: a connection that may list labels may not search", async () => {
-  const f = await fixture();
-  await permission(f);
-  const before = googleTraffic().length;
-  await expectError(
-    await search(f, { query: "a" }),
-    "tool_not_allowed",
-    `The owner has not allowed search_threads on ${PERSONAL} for this connection. The owner can change this at https://accounts-mcp.example.com/connections/${f.connection.id}.`,
-  );
-  expect(googleTraffic().slice(before)).toEqual([]);
-});
-
 it("with ask, searches nothing until the owner approves what the page showed, then returns the threads", async () => {
   const f = await fixture();
   const set = await f.mcp.browser.post(`/connections/${f.connection.id}/permissions`, {

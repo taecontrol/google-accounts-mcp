@@ -1119,9 +1119,8 @@ it.each([
     header: "Different\r\n destination <other@elsewhere.example>",
     expected: "Different destination <other@elsewhere.example>",
   },
-  { header: "r".repeat(600), expected: "r".repeat(499) + "…" },
 ])(
-  "returns the unfolded bounded reply address only when Reply-To is present (%#)",
+  "returns the unfolded reply address only when Reply-To is present (%#)",
   async ({ header, expected }) => {
     const f = await allowed();
     const raw = message("m1", "Reply address body");

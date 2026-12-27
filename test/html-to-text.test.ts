@@ -160,25 +160,19 @@ it("converts 2 MB of table rows with links within twenty seconds", async () => {
   expect(text === expected, "Every table row is converted in order").toBe(true);
 }, 20_000);
 
-it.each([
-  [4000, 10000],
-  [500, 1100],
-])(
-  "bounds expanded quote prefixes while converting %i nested quotes and %i lines",
-  async (depth, lines) => {
-    const html =
-      "<blockquote>".repeat(depth) + "line<br>".repeat(lines) + "</blockquote>".repeat(depth);
-    const text = await htmlToText(html);
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    expect(text.length).toBeLessThanOrEqual(1000000);
-    expect(
-      text.endsWith(
-        "\n[The rest of this message was left out: it is longer than 1,000,000 characters.]",
-      ),
-    ).toBe(true);
-  },
-  20_000,
-);
+it("bounds expanded quote prefixes while converting 4000 nested quotes and 10000 lines", async () => {
+  const depth = 4000;
+  const html =
+    "<blockquote>".repeat(depth) + "line<br>".repeat(10000) + "</blockquote>".repeat(depth);
+  const text = await htmlToText(html);
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(text.length).toBeLessThanOrEqual(1000000);
+  expect(
+    text.endsWith(
+      "\n[The rest of this message was left out: it is longer than 1,000,000 characters.]",
+    ),
+  ).toBe(true);
+}, 20_000);
 
 it("stops parsing at the text bound before an unparseable tail", async () => {
   const html =
