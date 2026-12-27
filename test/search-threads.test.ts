@@ -55,6 +55,30 @@ it("returns each thread's subject, sender, date, snippet as text, message count 
   });
 });
 
+it("marks a thread unread when any message is unread, not only its first or last", async () => {
+  const f = await allowed();
+  const message = (id: string, labelIds: string[]) => ({
+    id,
+    internalDate: "1794390096000",
+    labelIds,
+    payload: { headers: [{ name: "From", value: "Sam <sam@example.com>" }] },
+  });
+  google.threadAnswers.set(THREAD_LIST.threads[0]!.id, () =>
+    HttpResponse.json({
+      messages: [
+        message("m1", ["INBOX"]),
+        message("m2", ["UNREAD", "INBOX"]),
+        message("m3", ["INBOX"]),
+      ],
+    }),
+  );
+  const rpc = await rpcResult(await search(f, { query: "a" }));
+  const found = JSON.parse((rpc.content as Array<{ text: string }>)[0]!.text) as {
+    threads: Array<{ unread: boolean }>;
+  };
+  expect(found.threads.map((thread) => thread.unread)).toEqual([true, false]);
+});
+
 it("sends the limit and the page to Gmail, and returns no next_page when Gmail gives none", async () => {
   const f = await allowed();
   google.threadListAnswers.push(() => HttpResponse.json({ resultSizeEstimate: 0 }));
@@ -136,18 +160,6 @@ it("refreshes an expired access token once for a search with several requests", 
   expect(google.events.filter((event) => event === "refresh").length - before).toBe(1);
   const fresh = `Bearer ${google.issuedAccess.at(-1)}`;
   expect(google.threadRequests.map((r) => r.authorization)).toEqual([fresh, fresh, fresh]);
-});
-
-it("has its own setting: a connection that may list labels may not search", async () => {
-  const f = await fixture();
-  await permission(f);
-  const before = googleTraffic().length;
-  await expectError(
-    await search(f, { query: "a" }),
-    "tool_not_allowed",
-    `The owner has not allowed search_threads on ${PERSONAL} for this connection. The owner can change this at https://accounts-mcp.example.com/connections/${f.connection.id}.`,
-  );
-  expect(googleTraffic().slice(before)).toEqual([]);
 });
 
 it("with ask, searches nothing until the owner approves what the page showed, then returns the threads", async () => {

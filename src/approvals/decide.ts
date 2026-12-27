@@ -40,6 +40,7 @@ import { WINDOW, type Check } from "../once/store";
 import { approvalView } from "./view";
 
 type Dependencies = ApprovalContext & { config: Config; origin: string; files: KVNamespace };
+type ViewReads = { deadline: number; signal?: AbortSignal };
 const decodeUses = (approval: Approval, rows: readonly unknown[], config: Config) =>
   Promise.all(
     approval.uses.map((use) => {
@@ -72,7 +73,7 @@ async function viewOf(
   approval: Approval,
   deps: ApprovalContext & { config: Config },
   changed = false,
-  reads?: { deadline: number; signal?: AbortSignal },
+  reads?: ViewReads,
 ) {
   const payload =
     approval.state === "finished" &&
@@ -131,18 +132,23 @@ async function viewOf(
     for (const request of requests.values()) request.close();
   }
 }
+async function loadApprovalPage(
+  deps: ApprovalContext & { config: Config },
+  id: ApprovalId,
+  changed: boolean,
+  getReads: () => ViewReads | undefined,
+): Promise<ApprovalPageProps | null> {
+  const approval = await Effect.runPromise(readApproval(deps, id, Date.now()));
+  return approval ? (await viewOf(approval, deps, changed, getReads())).page : null;
+}
 export const readApprovalPage = (
   deps: ApprovalContext & { config: Config },
   id: ApprovalId,
   changed = false,
 ) =>
   Effect.tryPromise({
-    try: async () => {
-      const approval = await Effect.runPromise(readApproval(deps, id, Date.now()));
-      return approval
-        ? (await viewOf(approval, deps, changed, { deadline: Date.now() + CALL_DEADLINE })).page
-        : null;
-    },
+    try: () =>
+      loadApprovalPage(deps, id, changed, () => ({ deadline: Date.now() + CALL_DEADLINE })),
     catch: () => new WriteUncertain(),
   });
 
@@ -155,32 +161,16 @@ export const decide = (
       const { id, action } = input;
       const deadline = input.arrivedAt + RUN_DEADLINE;
       const controller = new AbortController();
+      const reads = action === "approve" ? { deadline, signal: controller.signal } : undefined;
       let winner: Won | null = null;
       let notice: () => ReturnType<typeof unknownNotice> = async () => null;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = () => controller.signal.aborted || Date.now() >= deadline;
-      const readPage = async (changed = false) => {
-        const row = await Effect.runPromise(readApproval(deps, id, Date.now()));
-        return row
-          ? (
-              await viewOf(
-                row,
-                deps,
-                changed,
-                action === "approve" ? { deadline, signal: controller.signal } : undefined,
-              )
-            ).page
-          : null;
-      };
+      const readPage = (changed = false) => loadApprovalPage(deps, id, changed, () => reads);
       const work = async () => {
         const approval = await Effect.runPromise(readApproval(deps, id, Date.now()));
         if (!approval) return null;
-        const view = await viewOf(
-          approval,
-          deps,
-          false,
-          action === "approve" ? { deadline, signal: controller.signal } : undefined,
-        );
+        const view = await viewOf(approval, deps, false, reads);
         switch (approval.state) {
           case "running":
           case "finished":

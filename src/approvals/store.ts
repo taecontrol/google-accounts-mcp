@@ -6,7 +6,7 @@ import {
 } from "../uploads/store";
 import { Effect, Schema } from "effect";
 import { Unavailable, WriteUncertain } from "../db";
-import type { Owner } from "../owner/owner";
+import { pinnedOwnerWhere, type Owner } from "../owner/owner";
 import { allowedAccountColumns } from "../accounts/store";
 import { activeWhere } from "../connections/store";
 import { permittedWhere } from "../permissions/store";
@@ -124,7 +124,7 @@ export interface ApprovalContext {
   owner: Owner;
 }
 const ownerGuard = (generation: string, email: string) =>
-  `approvals.generation = ${generation} AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = approvals.generation AND o.email = ${email})`;
+  `approvals.generation = ${generation} AND ${pinnedOwnerWhere("approvals.generation", email)}`;
 const usable = (connection: string, generation: string, uses: string, now: string, email: string) =>
   `EXISTS (SELECT 1 FROM connections c WHERE c.id = ${connection} AND c.generation = ${generation} AND ${activeWhere({ now, ownerEmail: email })})
    AND NOT EXISTS (SELECT 1 FROM json_each(${uses}) u WHERE NOT EXISTS (
@@ -342,6 +342,11 @@ export const readApproval = (
     catch: () => new WriteUncertain(),
   });
 
+const credentialsStatement = (db: D1Database, where: string) =>
+  db.prepare(`SELECT ${allowedAccountColumns}
+      FROM approvals JOIN json_each(approvals.uses) u JOIN accounts a ON a.id = json_extract(u.value,'$.account') AND a.generation = approvals.generation
+      WHERE ${where}`);
+
 export const viewCredential = (
   ctx: ApprovalContext,
   id: ApprovalId,
@@ -349,10 +354,10 @@ export const viewCredential = (
 ): Effect.Effect<ReadonlyArray<unknown>, Unavailable> =>
   Effect.tryPromise({
     try: () =>
-      ctx.db
-        .prepare(`SELECT ${allowedAccountColumns}
-      FROM approvals JOIN json_each(approvals.uses) u JOIN accounts a ON a.id = json_extract(u.value,'$.account') AND a.generation = approvals.generation
-      WHERE approvals.id = ?1 AND ${ownerGuard("?2", "?3")} AND approvals.state = 'waiting' AND ?4 < approvals.expires_at AND ${rowUsable("?4", "?3")}`)
+      credentialsStatement(
+        ctx.db,
+        `approvals.id = ?1 AND ${ownerGuard("?2", "?3")} AND approvals.state = 'waiting' AND ?4 < approvals.expires_at AND ${rowUsable("?4", "?3")}`,
+      )
         .bind(id, ctx.owner.generation, ctx.owner.email, now)
         .all<unknown>()
         .then((result) => result.results),
@@ -387,11 +392,7 @@ export const decideApproval = (ctx: ApprovalContext, decision: Omit<Decision, "c
       const batch = await ctx.db.batch([
         decisionStatement(ctx, input),
         audit(ctx.db, where, input.action === "approve" ? "NULL" : "'rejected'", values),
-        ctx.db
-          .prepare(`SELECT ${allowedAccountColumns}
-        FROM approvals JOIN json_each(approvals.uses) u JOIN accounts a ON a.id = json_extract(u.value,'$.account') AND a.generation = approvals.generation
-        WHERE ${where} AND approvals.state = 'approved'`)
-          .bind(...values),
+        credentialsStatement(ctx.db, `${where} AND approvals.state = 'approved'`).bind(...values),
       ]);
       return batch[0]!.results.length > 0
         ? {
@@ -460,7 +461,7 @@ export function changeGuard(
     case "connection":
       return `EXISTS (SELECT 1 FROM connections c WHERE c.id = ${p.connection} AND c.generation = ${p.generation} AND ${activeWhere(p)})`;
     case "account":
-      return `EXISTS (SELECT 1 FROM accounts a WHERE a.id = ${p.account} AND a.state = 'live' AND a.generation = ${p.generation} AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = a.generation AND o.email = ${p.ownerEmail}))`;
+      return `EXISTS (SELECT 1 FROM accounts a WHERE a.id = ${p.account} AND a.state = 'live' AND a.generation = ${p.generation} AND ${pinnedOwnerWhere("a.generation", p.ownerEmail)})`;
     case "tool":
       return `EXISTS (SELECT 1 FROM accounts a JOIN connections c ON c.id = ${p.connection} WHERE a.id = ${p.account} AND a.state = 'live' AND a.generation = ${p.generation} AND c.generation = ${p.generation} AND ${activeWhere(p)})`;
   }

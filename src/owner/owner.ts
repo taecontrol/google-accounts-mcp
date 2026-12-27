@@ -25,6 +25,9 @@ export interface Owner {
 export class NotOwner extends Data.TaggedError("NotOwner")<{ readonly email: string }> {}
 export class Locked extends Data.TaggedError("Locked") {}
 
+export const pinnedOwnerWhere = (generation: string, email: string): string =>
+  `EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = ${generation} AND o.email = ${email})`;
+
 export const readOwner = (db: D1Database) =>
   Effect.gen(function* () {
     const raw = yield* first<unknown>(

@@ -61,6 +61,7 @@ it("a new send shows normalized recipients, subject, duplicate and its whole bod
   ]);
   const html = (await renderPage(props).text()).replace(/<script[\s\S]*?<\/script>/g, "");
   expect(textOf(html)).toContain("The agent wrote the shaded text below.");
+  expect(textOf(html)).not.toContain(", written by the agent");
   expect(html).toMatch(/role="alert"[\s\S]*A sent message cannot be taken back/);
   expect(html.indexOf("A sent message cannot be taken back.")).toBeLessThan(
     html.indexOf(">Approve</button>"),

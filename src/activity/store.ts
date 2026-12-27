@@ -5,7 +5,7 @@ import { APP_LABELS, type App, type ConnectionId, type ConnectionView } from "..
 import { Unavailable } from "../db";
 import { TOOLS } from "../mcp/tools";
 import { reasonLabel } from "../mcp/failures";
-import type { Owner } from "../owner/owner";
+import { pinnedOwnerWhere, type Owner } from "../owner/owner";
 
 export type ActivityFilter =
   | { readonly kind: "connection"; readonly id: ConnectionId }
@@ -119,16 +119,14 @@ const connectionsStatement = (db: D1Database, owner: Owner) =>
   db
     .prepare(`
   SELECT c.id, c.name, c.app, c.state, c.expires_at, c.revoked_at FROM connections c
-  WHERE c.generation = ?1 AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1
-    AND o.state = 'pinned' AND o.generation = c.generation AND o.email = ?2)
+  WHERE c.generation = ?1 AND ${pinnedOwnerWhere("c.generation", "?2")}
   ORDER BY c.created_at, c.id`)
     .bind(owner.generation, owner.email);
 const accountsStatement = (db: D1Database, owner: Owner) =>
   db
     .prepare(`
   SELECT a.id, a.name, a.email, a.state, a.removed_at FROM accounts a
-  WHERE a.generation = ?1 AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1
-    AND o.state = 'pinned' AND o.generation = a.generation AND o.email = ?2)
+  WHERE a.generation = ?1 AND ${pinnedOwnerWhere("a.generation", "?2")}
   ORDER BY a.created_at, a.id`)
     .bind(owner.generation, owner.email);
 

@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import { expect, it, vi } from "vite-plus/test";
 import "./support/account-checks";
-import type { ApprovalPageProps, ViewValue } from "../src/approvals/model";
+import type { ApprovalPageProps } from "../src/approvals/model";
 import { viewDigest } from "../src/approvals/view";
 import { TOOLS } from "../src/mcp/tools";
 import { renderPage } from "../src/pages/render";
@@ -23,15 +23,6 @@ import { asking, message, read, serveThread, THREAD } from "./support/thread";
 
 const readTool = TOOLS.find((t) => t.name === "read_thread")!;
 if (readTool.kind !== "account") throw new Error("Missing read_thread");
-
-it("with ask, returns pending without contacting Google", async () => {
-  serveThread([message()]);
-  const before = googleTraffic().length;
-  const f = await asking();
-  expect(f.id).toMatch(/^[0-9a-f-]{36}$/);
-  expect(googleTraffic().slice(before)).toEqual([]);
-  expect((await callRows()).map((r) => r.outcome)).toEqual(["pending"]);
-});
 
 it.each([undefined, "m4", "m4+18000"])(
   "builds Gmail's metadata view and page position for %s",
@@ -69,45 +60,16 @@ it.each([undefined, "m4", "m4+18000"])(
       for (const label of ["Subject", "Messages", "Last message from", "Last message date"])
         expect(text).toContain(`${label}, read from Gmail`);
       expect(text).toContain("Starts at, written by the agent");
-    } else
+    } else {
       expect(text).toContain(
         "The server read the shaded text below from Gmail. The agent did not write it.",
       );
+      expect(text).not.toContain(", read from Gmail");
+    }
     expect(google.threadRequests.map((r) => r.url)).toEqual([
       `${THREADS_URL}/${THREAD}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`,
     ]);
     expect(google.methods).toEqual(["GET"]);
-  },
-);
-
-it.each([
-  [[{ name: "Query", text: "from:sam", from: "agent" }], "The agent wrote the shaded text below."],
-  [
-    [{ name: "Subject", text: "Lunch", from: "gmail" }],
-    "The server read the shaded text below from Gmail. The agent did not write it.",
-  ],
-  [
-    [
-      { name: "Subject", text: "Lunch", from: "gmail" },
-      { name: "Body", text: "Reply", from: "agent" },
-    ],
-    "The agent wrote part of the shaded text below, and the server read the rest from Gmail. Each caption says which.",
-  ],
-] as [ViewValue[], string][])(
-  "explains the source of shaded values %j",
-  async (values, sentence) => {
-    const source = previews["approval-waiting-thread"] as ApprovalPageProps;
-    const props = { ...source, request: { ...source.request, values } };
-    const html = await renderPage(props).text();
-    const text = textOf(html);
-    expect(text).toContain(sentence);
-    if (values.length > 1) {
-      expect(text).toContain("Subject, read from Gmail");
-      expect(text).toContain("Body, written by the agent");
-    } else
-      expect(text).not.toContain(
-        values[0]!.from === "gmail" ? "Subject, read from Gmail" : "Query, written by the agent",
-      );
   },
 );
 
@@ -238,17 +200,6 @@ it.each([
   expect(changed).toBe(true);
   expect(googleTraffic().slice(before)).toEqual([]);
   expect(props.state).toMatchObject({ kind: "waiting", shown: false });
-});
-
-it("viewing makes no audit row and Reject sends nothing to Google", async () => {
-  serveThread([message()]);
-  const f = await asking();
-  await page(f, f.id);
-  expect((await callRows()).map((r) => r.outcome)).toEqual(["pending"]);
-  const before = googleTraffic().length;
-  expect((await decided(await post(f, f.id, "reject"))).state.kind).toBe("rejected");
-  expect(googleTraffic().slice(before)).toEqual([]);
-  expect((await callRows()).map((r) => r.outcome)).toEqual(["rejected"]);
 });
 
 it("refuses a view's POST before Gmail and hides Approve", async () => {

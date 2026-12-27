@@ -5,7 +5,7 @@ import { permittedWhere } from "../permissions/store";
 import type { OwnerEmail } from "../email";
 import { Effect } from "effect";
 import { first, Unavailable, WriteUncertain } from "../db";
-import type { Owner } from "../owner/owner";
+import { pinnedOwnerWhere, type Owner } from "../owner/owner";
 import type { Name } from "../names";
 import { keyId, type Sealed } from "../seal";
 import type { TokenKey } from "../config";
@@ -27,7 +27,7 @@ export interface SealedGrant extends Omit<Grant, "refreshToken" | "accessToken">
   readonly accessToken: Sealed;
 }
 const ownerGuard = (generation = "?2", email = "?3") =>
-  `a.generation = ${generation} AND EXISTS (SELECT 1 FROM owner o WHERE o.id = 1 AND o.state = 'pinned' AND o.generation = a.generation AND o.email = ${email})`;
+  `a.generation = ${generation} AND ${pinnedOwnerWhere("a.generation", email)}`;
 export const credentialStatement = (db: D1Database, owner: Owner, id: AccountId) =>
   db
     .prepare(
