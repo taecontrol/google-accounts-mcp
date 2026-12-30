@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { viewDate, type ViewValue } from "../approvals/model";
-import { ToolFailure } from "../mcp/failures";
+import { safeToRepeat, ToolFailure } from "../mcp/failures";
 import type { Send } from "../mcp/tools";
 import { change, changeEach, messageSummary, notFoundOr } from "./gmail";
 import { REQUESTS_AT_ONCE } from "./get";
@@ -34,7 +34,10 @@ const move = (send: Send, input: Input, action: "trash" | "untrash") =>
       Message,
       notFoundOr("message", id),
     ).pipe(Effect.map((message) => ({ message: id, labels: message.labelIds ?? [] }))),
-  ).pipe(Effect.map((changes) => result(input.account, changes)));
+  ).pipe(
+    Effect.map((changes) => result(input.account, changes)),
+    Effect.mapError(safeToRepeat(input.account)),
+  );
 
 export const trashMessages = (send: Send, input: Input) => move(send, input, "trash");
 export const restoreMessages = (send: Send, input: Input) => move(send, input, "untrash");
@@ -47,7 +50,10 @@ export const deleteMessages = (send: Send, input: Input) =>
       null,
       notFoundOr("message", id),
     ).pipe(Effect.map(() => id)),
-  ).pipe(Effect.map((changes) => result(input.account, changes)));
+  ).pipe(
+    Effect.map((changes) => result(input.account, changes)),
+    Effect.mapError(safeToRepeat(input.account)),
+  );
 
 export const messageValues = (
   send: Send,

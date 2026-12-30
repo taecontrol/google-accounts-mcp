@@ -3,7 +3,7 @@ import type { Confirm, Send, Sending } from "../mcp/tools";
 import { sameValues, viewDate, type ViewNote, type ViewValue } from "../approvals/model";
 import { normalizeEmail } from "../email";
 import { Duplicate, duplicateValue } from "../mcp/duplicate";
-import { creating, notFound, ToolFailure, ViewUnavailable } from "../mcp/failures";
+import { creating, notFound, safeToRepeat, ToolFailure, ViewUnavailable } from "../mcp/failures";
 import { GuestAddress, guestKey, NOT_CREATED } from "./event-write";
 import {
   CHAT_API,
@@ -262,4 +262,4 @@ export const openDirectMessage = (sending: Sending, account: string, args: OpenA
         }),
       );
     return yield* Effect.fail(setupUnknown());
-  });
+  }).pipe(Effect.mapError(safeToRepeat(account)));

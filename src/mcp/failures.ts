@@ -4,7 +4,6 @@ import { serviceInfo, type Service } from "../google/services";
 import type { Outcome } from "../calls/store";
 import { WAITING_LIMIT } from "../approvals/model";
 import type { ConnectionId } from "../connections/model";
-import type { ToolAnnotations } from "./tools";
 export class ViewUnavailable extends Data.TaggedError("ViewUnavailable") {}
 export const failures = {
   upload_not_available: {
@@ -286,6 +285,20 @@ export const creating = <A>(
     ),
   );
 
+export const adviseUnconfirmed =
+  (said: string) =>
+  (failure: ToolFailure): ToolFailure => {
+    if (failure.code !== "google_unavailable" || !failure.unknown || failure.said !== undefined)
+      return failure;
+    const data: FailureData = failure;
+    return new ToolFailure({ ...data, said });
+  };
+
+export const safeToRepeat = (email: string) =>
+  adviseUnconfirmed(
+    `Google did not confirm the request for ${email}. It may have taken effect. Sending the same call again is safe.`,
+  );
+
 export function classify(
   error: unknown,
   when: { approved: boolean; aborted: boolean },
@@ -295,7 +308,6 @@ export function classify(
     origin: string;
     tool: string;
     connection: ConnectionId;
-    annotations?: ToolAnnotations;
   },
 ): {
   audit: Outcome | null;
@@ -314,19 +326,15 @@ export function classify(
     failure.code === "attachment_too_large"
       ? `The attachment ${filename} has ${failure.file.size.toLocaleString("en-US")} bytes. The limit is ${failure.limit.toLocaleString("en-US")} bytes.`
       : null;
-  const message =
-    failure.code === "google_unavailable" &&
-    failure.unknown &&
-    text.annotations?.readOnlyHint === false
-      ? `Google did not confirm the request for ${text.email}. It may have taken effect. Sending the same call again is safe.`
-      : entry.message(
-          text.input,
-          text.email,
-          text.origin,
-          text.tool,
-          text.connection,
-          failure.service!,
-        );
+  const message = () =>
+    entry.message(
+      text.input,
+      text.email,
+      text.origin,
+      text.tool,
+      text.connection,
+      failure.service!,
+    );
   const describe = (message: string) => {
     if (!failure.leftover) return message;
     const draft =
@@ -347,7 +355,7 @@ export function classify(
         ? null
         : {
             code: failure.code,
-            message: describe(failureMessage(failure, text.email, () => message, fileMessage)),
+            message: describe(failureMessage(failure, text.email, message, fileMessage)),
           },
   };
 }

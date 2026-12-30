@@ -806,7 +806,6 @@ export async function runCall(
         origin: ctx.origin,
         tool: tool?.name ?? "",
         connection: ctx.connection.connectionId,
-        annotations: tool?.kind === "account" && tool.create ? undefined : tool?.annotations,
       },
     );
     outcome = classified.audit;

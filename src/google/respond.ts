@@ -4,7 +4,7 @@ import type { ViewValue } from "../approvals/model";
 import type { ChangePlan } from "./event-change";
 import { eventTime, viewTime, ZoneName } from "./calendar-time";
 import { shortJson, unfold } from "./bounds";
-import { notFound, ToolFailure, ViewUnavailable } from "../mcp/failures";
+import { adviseUnconfirmed, notFound, ToolFailure, ViewUnavailable } from "../mcp/failures";
 import { CALENDAR_API, readCalendarList } from "./calendar";
 import { Attendee, findEvent, wholeSeries } from "./events";
 import { googleRequest } from "./get";
@@ -122,7 +122,13 @@ export const answerInvitation = (
     if (own.length !== 1 || own[0]!.responseStatus !== input.response)
       return yield* Effect.fail(uncertain());
     return { account: input.account, event: input.event, my_response: own[0]!.responseStatus };
-  });
+  }).pipe(
+    Effect.mapError(
+      adviseUnconfirmed(
+        `Google did not confirm the invitation response for ${input.account}. It may have taken effect. Check the invitation in Google Calendar before retrying. Google may email the organizer again if you repeat the call.`,
+      ),
+    ),
+  );
 
 export const invitationValues = (
   { calendar, event, mine, organizer }: Invitation,

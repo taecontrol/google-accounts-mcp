@@ -448,18 +448,15 @@ it.each([
     answer: () => Response.json({ attendees: [{ self: true, responseStatus: 42 }] }),
   },
   { kind: "malformed JSON", answer: () => new Response("not JSON") },
-])(
-  "warns that retrying after $kind may email the organizer again",
-  async ({ answer: reply }) => {
-    const f = await eventsFixture("respond_to_event");
-    calendarFake(list(PRIMARY_CALENDAR));
-    eventsFake({ [PERSONAL]: { events: { e1: Response.json(invitationFixture()) } } });
-    const patches = patchEventsFake(reply);
-    await expectError(await respondCall(f), "google_unavailable", unconfirmedInvitation);
-    expect(patches).toHaveLength(1);
-    expect((await callRows()).at(-1)).toMatchObject({ outcome: null });
-  },
-);
+])("warns that retrying after $kind may email the organizer again", async ({ answer: reply }) => {
+  const f = await eventsFixture("respond_to_event");
+  calendarFake(list(PRIMARY_CALENDAR));
+  eventsFake({ [PERSONAL]: { events: { e1: Response.json(invitationFixture()) } } });
+  const patches = patchEventsFake(reply);
+  await expectError(await respondCall(f), "google_unavailable", unconfirmedInvitation);
+  expect(patches).toHaveLength(1);
+  expect((await callRows()).at(-1)).toMatchObject({ outcome: null });
+});
 
 it("sends no answer when the setting turns deny after the call's checks", async () => {
   const f = await eventsFixture("respond_to_event");
