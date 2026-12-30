@@ -79,17 +79,18 @@ export const decodeBody = (data: string): string =>
 export const addresses = (value: string): string[] => {
   const result: string[] = [];
   let quoted = false;
-  let escaped = false;
   let angle = 0;
+  let commentDepth = 0;
   let start = 0;
   for (let i = 0; i < value.length; i++) {
     const c = value[i];
-    if (escaped) {
-      escaped = false;
+    if (c === "\\" && (quoted || commentDepth > 0)) {
+      i++;
       continue;
     }
-    if (quoted && c === "\\") {
-      escaped = true;
+    if (!quoted && c === "(") commentDepth++;
+    if (commentDepth > 0) {
+      if (c === ")") commentDepth--;
       continue;
     }
     if (c === '"') quoted = !quoted;
