@@ -150,6 +150,7 @@ it.each([
   },
   { formatting: "strong alone", description: "<strong>Budget</strong>", plain: "Budget" },
   { formatting: "em alone", description: "<em>schedule</em>", plain: "schedule" },
+  { formatting: "a heading", description: "<h2>Agenda</h2>", plain: "Agenda" },
 ])(
   "converts $formatting in Calendar descriptions to plain text",
   async ({ description, plain }) => {
@@ -160,9 +161,9 @@ it.each([
   },
 );
 
-it("preserves plain descriptions with angle-bracket URLs and mailboxes", async () => {
+it("preserves plain descriptions with angle-bracket placeholders, URLs and mailboxes", async () => {
   const f = await eventsFixture("read_event");
-  const description = "Em <em@example.com>\nJoin <https://zoom.us/j/1> & bring notes";
+  const description = "Em <em@example.com>\nJoin <https://zoom.us/j/1> & bring notes for <team>";
   calendarFake(list(PRIMARY_CALENDAR));
   eventsFake({ [PERSONAL]: { events: { e1: Response.json(eventFixture({ description })) } } });
   expect((await answer(await readEventCall(f))).description).toBe(description);

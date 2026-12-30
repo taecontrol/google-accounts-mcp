@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from "effect";
 import type { Send } from "../mcp/tools";
-import { notFound, ToolFailure } from "../mcp/failures";
+import { notFound, safeToRepeat, ToolFailure } from "../mcp/failures";
 import { viewDate, type ViewNote, type ViewValue } from "../approvals/model";
 import { change, changeEach, listLabels, notFoundOr, threadSummary } from "./gmail";
 import { REQUESTS_AT_ONCE } from "./get";
@@ -96,7 +96,7 @@ export const changeLabels = (
       "thread",
       input.threads,
       (thread) => modify(send, thread, input),
-    );
+    ).pipe(Effect.mapError(safeToRepeat(input.account)));
     return {
       account: input.account,
       threads: changed,

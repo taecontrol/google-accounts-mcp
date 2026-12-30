@@ -280,7 +280,10 @@ it.each([
     text: "  Agenda:\n\n1.\tBudget  review\n2. Plan ",
     sent: "  Agenda:\n\n1.\tBudget  review\n2. Plan ",
   },
-  { text: "a <b> c & d\nNext", sent: "<span>a &lt;b&gt; c &amp; d<br>Next</span>" },
+  {
+    text: "<h2>Agenda</h2> & <team>\nNext",
+    sent: "<span>&lt;h2&gt;Agenda&lt;/h2&gt; &amp; &lt;team&gt;<br>Next</span>",
+  },
   { text: "a > b", sent: "<span>a &gt; b</span>" },
   { text: "literal &amp; and &#38;", sent: "<span>literal &amp;amp; and &amp;#38;</span>" },
 ])("sends $text as plain text and read_event returns it exactly", async ({ text, sent }) => {

@@ -27,9 +27,16 @@ it("returns three messages oldest first, with original headers, dates, labels an
     { name: "From", value: '"Lee, Sam" <sam@example.com>' },
     {
       name: "To",
-      value: '"Doe, Alex" <alex.personal@example.com>, Team <one,two@example.com>, kim@example.com',
+      value:
+        '"Doe, Alex" <alex.personal@example.com>, Team <one,two@example.com>, ' +
+        "alex@example.test (Ng, Alex), sam@example.test",
     },
-    { name: "Cc", value: '"Escaped \\"name, Sam" <sam@example.com>, jo@example.com' },
+    {
+      name: "Cc",
+      value:
+        '"Escaped \\"name, Sam" <sam@example.com>, ' +
+        'jo@example.com (Notes (West, East), \\) and "<), kim@example.com',
+    },
     { name: "Bcc", value: "hidden@example.com, other@example.com" },
   ];
   const third = { ...message("m3", "Third"), labelIds: ["TRASH"], internalDate: "1794390100999" };
@@ -54,9 +61,14 @@ it("returns three messages oldest first, with original headers, dates, labels an
       to: [
         '"Doe, Alex" <alex.personal@example.com>',
         "Team <one,two@example.com>",
+        "alex@example.test (Ng, Alex)",
+        "sam@example.test",
+      ],
+      cc: [
+        '"Escaped \\"name, Sam" <sam@example.com>',
+        'jo@example.com (Notes (West, East), \\) and "<)',
         "kim@example.com",
       ],
-      cc: ['"Escaped \\"name, Sam" <sam@example.com>', "jo@example.com"],
       bcc: ["hidden@example.com", "other@example.com"],
       date: "2026-11-11T09:41:36Z",
       labels: ["INBOX", "UNREAD"],
@@ -240,6 +252,51 @@ it("names attachments by partId, marks only referenced images and never fetches 
     { attachment: "0", filename: "a.pdf", type: "application/pdf", size: 7 },
   ]);
   expect(google.attachmentRequests).toEqual([]);
+});
+
+it("marks images inline only for references in HTML body parts", async () => {
+  const f = await allowed();
+  const html = '<img src="cid:logo@example.test">';
+  const logo = {
+    ...part("image/png", "", "2", "logo.png"),
+    headers: [{ name: "Content-ID", value: "<logo@example.test>" }],
+  };
+  serveThread([
+    {
+      ...message("m1"),
+      payload: tree("multipart/mixed", [
+        part("text/plain", "Hello", "0"),
+        part("Text/HTML", html, "1", "report.html"),
+        logo,
+      ]),
+    },
+    {
+      ...message("m2"),
+      payload: tree("multipart/related", [
+        tree("multipart/alternative", [
+          part("text/plain", "Hello", "0.0"),
+          part("Text/HTML", html, "0.1"),
+        ]),
+        { ...logo, partId: "1" },
+      ]),
+    },
+  ]);
+  const found = await result(await read(f));
+  expect(
+    found.messages.map(({ text, attachments }) => ({
+      text,
+      files: attachments.map(({ filename, inline }) => [filename, inline]),
+    })),
+  ).toEqual([
+    {
+      text: "Hello",
+      files: [
+        ["report.html", undefined],
+        ["logo.png", undefined],
+      ],
+    },
+    { text: "Hello", files: [["logo.png", true]] },
+  ]);
 });
 
 it("fetches a deferred HTML body only on its page, including its inline references", async () => {
@@ -537,6 +594,48 @@ it("marks inline attachments only for Content-IDs named by a src attribute", asy
       },
     ]),
   );
+  expect(google.attachmentRequests).toEqual([]);
+});
+
+it.each([
+  ["cid:logo@example.test", "logo@example.test", "Body [image: Example]", true],
+  ["CID:logo@example.test", "logo@example.test", "Body [image: Example]", true],
+  ["cid:logo%40example.test", "logo@example.test", "Body [image: Example]", true],
+  [
+    " CiD&#58;Logo+&#37;252f%40example.test ",
+    "Logo+%2f@example.test",
+    "Body [image: Example]",
+    true,
+  ],
+  ["cid:Logo@example.test", "logo@example.test", "Body [image: Example]", false],
+  ["cid:logo%ZZ@example.test", "logo%ZZ@example.test", "Body", false],
+  ["cid:logo%FF@example.test", "logo%FF@example.test", "Body", false],
+  ["https://example.test/cid:logo%40example.test", "logo@example.test", "Body", false],
+])("handles an HTML image with src %s", async (src, contentId, text, inline) => {
+  const f = await allowed();
+  const payload = tree("multipart/related", [
+    part("text/html", `<p>Body <img src="${src}" alt="Example"></p>`, "0"),
+    {
+      ...part("image/png", "", "1", "logo.png"),
+      headers: [{ name: "Content-ID", value: `<${contentId}>` }],
+      body: { size: 15, attachmentId: "image-bytes" },
+    },
+  ]);
+  serveThread([{ ...message(), payload }]);
+
+  const [found] = (await result(await read(f))).messages;
+  expect({ text: found?.text, attachments: found?.attachments }).toEqual({
+    text,
+    attachments: [
+      {
+        attachment: "1",
+        filename: "logo.png",
+        type: "image/png",
+        size: 15,
+        ...(inline ? { inline: true } : {}),
+      },
+    ],
+  });
   expect(google.attachmentRequests).toEqual([]);
 });
 

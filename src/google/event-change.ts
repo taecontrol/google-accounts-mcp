@@ -15,9 +15,8 @@ import {
   viewTime,
   ZoneName,
 } from "./calendar-time";
+import { checkedDescription, Description, plainDescription } from "./event-description";
 import {
-  Description,
-  checkedDescription,
   eventPoints,
   Guests,
   guestKey,
@@ -33,7 +32,6 @@ import {
   CancelledEvent,
   EventId,
   liveEventFields,
-  plainDescription,
   sameEventPointKind,
   wholeSeries,
 } from "./events";
@@ -410,14 +408,6 @@ export const updatePlan = (
       );
     const times = yield* Effect.fromResult(timeChange(event, input, ctx.zone));
     const guests = yield* Effect.fromResult(guestChange(event, input));
-    const description =
-      input.description === undefined ? undefined : yield* checkedDescription(input.description);
-    const oldDescription =
-      description === undefined
-        ? ""
-        : (event.description ?? "") === description
-          ? input.description!
-          : yield* plainDescription(event.description ?? "");
     const body: Record<string, unknown> = {};
     const values = baseValues(read);
     values.push({
@@ -465,7 +455,11 @@ export const updatePlan = (
       );
     } else values.push(...ownZoneValues(times.beforeZones, ctx.zone));
     field("location", "Location", event.location ?? "", input.location);
-    field("description", "Description", oldDescription, input.description, description);
+    if (input.description !== undefined) {
+      const description = yield* checkedDescription(input.description);
+      const oldDescription = yield* plainDescription(event.description ?? "");
+      field("description", "Description", oldDescription, input.description, description);
+    }
     if (guests.attendees !== undefined) body.attendees = guests.attendees;
     values.push(...guests.values);
     if (Object.keys(body).length) values.push(...guests.emails);

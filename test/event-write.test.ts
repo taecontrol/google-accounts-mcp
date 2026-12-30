@@ -1,6 +1,7 @@
 import { Effect, Result } from "effect";
 import { expect, it } from "vite-plus/test";
-import { descriptionSize, eventPoints, writeEvent } from "../src/google/event-write";
+import { descriptionSize } from "../src/google/event-description";
+import { eventPoints, writeEvent } from "../src/google/event-write";
 import { ToolFailure } from "../src/mcp/failures";
 import type { Send } from "../src/mcp/tools";
 

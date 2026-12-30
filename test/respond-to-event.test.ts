@@ -16,7 +16,7 @@ import {
   SECONDARY_CALENDAR,
   respondCall,
 } from "./support/calendar";
-import { callRows, expectError, PERSONAL, unconfirmedMessage } from "./support/permissions";
+import { callRows, expectError, PERSONAL } from "./support/permissions";
 import { requests } from "./support/network";
 import { rpcResult } from "./support/oauth";
 import { env } from "cloudflare:workers";
@@ -32,6 +32,7 @@ const calendarPaths = () =>
     .map((url) => new URL(url).pathname);
 const confirmed = (response = "accepted") =>
   Response.json({ attendees: [{ email: PERSONAL, self: true, responseStatus: response }] });
+const unconfirmedInvitation = `Google did not confirm the invitation response for ${PERSONAL}. It may have taken effect. Check the invitation in Google Calendar before retrying. Google may email the organizer again if you repeat the call.`;
 
 it.each([
   { response: "accepted", hidden: true, zone: undefined },
@@ -407,7 +408,7 @@ it.each([412, 404, 410, 400, 403, 429, 500, 503, 302])(
         : status === 404 || status === 410
           ? `No event "e1" exists in calendar "${calendar}" of ${PERSONAL}. An event ID works only in the calendar and account that returned it.`
           : unknown
-            ? unconfirmedMessage(PERSONAL)
+            ? unconfirmedInvitation
             : /Google could not complete/,
     );
     expect(patches).toHaveLength(1);
@@ -447,18 +448,15 @@ it.each([
     answer: () => Response.json({ attendees: [{ self: true, responseStatus: 42 }] }),
   },
   { kind: "malformed JSON", answer: () => new Response("not JSON") },
-])(
-  "reports an unknown outcome for $kind instead of claiming the requested response",
-  async ({ answer: reply }) => {
-    const f = await eventsFixture("respond_to_event");
-    calendarFake(list(PRIMARY_CALENDAR));
-    eventsFake({ [PERSONAL]: { events: { e1: Response.json(invitationFixture()) } } });
-    const patches = patchEventsFake(reply);
-    await expectError(await respondCall(f), "google_unavailable", unconfirmedMessage(PERSONAL));
-    expect(patches).toHaveLength(1);
-    expect((await callRows()).at(-1)).toMatchObject({ outcome: null });
-  },
-);
+])("warns that retrying after $kind may email the organizer again", async ({ answer: reply }) => {
+  const f = await eventsFixture("respond_to_event");
+  calendarFake(list(PRIMARY_CALENDAR));
+  eventsFake({ [PERSONAL]: { events: { e1: Response.json(invitationFixture()) } } });
+  const patches = patchEventsFake(reply);
+  await expectError(await respondCall(f), "google_unavailable", unconfirmedInvitation);
+  expect(patches).toHaveLength(1);
+  expect((await callRows()).at(-1)).toMatchObject({ outcome: null });
+});
 
 it("sends no answer when the setting turns deny after the call's checks", async () => {
   const f = await eventsFixture("respond_to_event");
@@ -551,6 +549,7 @@ it.each([
 );
 
 it.each([
+  HttpResponse.error(),
   new Response(null, { status: 503 }),
   new Response("not JSON"),
   Response.json({ items: [{ summary: "No ID" }] }),

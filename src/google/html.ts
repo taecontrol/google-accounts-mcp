@@ -269,7 +269,12 @@ export const decodeEntities = (text: string): string =>
 
 const contentIdFromSrc = (raw: string | null): string | null => {
   const src = decodeEntities(raw ?? "").trim();
-  return src.startsWith("cid:") ? src.slice(4) : null;
+  if (!/^cid:/i.test(src)) return null;
+  try {
+    return decodeURIComponent(src.slice(4));
+  } catch {
+    return null;
+  }
 };
 
 export async function referencedContentIds(html: readonly string[]): Promise<ReadonlySet<string>> {
@@ -323,6 +328,13 @@ const BLOCKS = new Set([
   "tr",
   "ul",
 ]);
+
+const HTML_FORMATTING = new RegExp(
+  String.raw`</?(?:${[...BLOCKS].join("|")}|a|b|br|code|del|em|font|i|img|ins|mark|s|span|strike|strong|sub|sup|td|th|u)(?:[ \t\n\f\r]|/?>)`,
+  "i",
+);
+
+export const hasHtmlFormatting = (text: string): boolean => HTML_FORMATTING.test(text);
 
 export async function htmlToText(html: string, onCut: () => void = () => {}): Promise<string> {
   const parts: string[] = [];
