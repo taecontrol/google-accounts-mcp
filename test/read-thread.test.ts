@@ -242,6 +242,51 @@ it("names attachments by partId, marks only referenced images and never fetches 
   expect(google.attachmentRequests).toEqual([]);
 });
 
+it("marks images inline only for references in HTML body parts", async () => {
+  const f = await allowed();
+  const html = '<img src="cid:logo@example.test">';
+  const logo = {
+    ...part("image/png", "", "2", "logo.png"),
+    headers: [{ name: "Content-ID", value: "<logo@example.test>" }],
+  };
+  serveThread([
+    {
+      ...message("m1"),
+      payload: tree("multipart/mixed", [
+        part("text/plain", "Hello", "0"),
+        part("Text/HTML", html, "1", "report.html"),
+        logo,
+      ]),
+    },
+    {
+      ...message("m2"),
+      payload: tree("multipart/related", [
+        tree("multipart/alternative", [
+          part("text/plain", "Hello", "0.0"),
+          part("Text/HTML", html, "0.1"),
+        ]),
+        { ...logo, partId: "1" },
+      ]),
+    },
+  ]);
+  const found = await result(await read(f));
+  expect(
+    found.messages.map(({ text, attachments }) => ({
+      text,
+      files: attachments.map(({ filename, inline }) => [filename, inline]),
+    })),
+  ).toEqual([
+    {
+      text: "Hello",
+      files: [
+        ["report.html", undefined],
+        ["logo.png", undefined],
+      ],
+    },
+    { text: "Hello", files: [["logo.png", true]] },
+  ]);
+});
+
 it("fetches a deferred HTML body only on its page, including its inline references", async () => {
   const f = await allowed();
   const fetched = {
