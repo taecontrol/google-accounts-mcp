@@ -13,15 +13,14 @@ import {
   type CalendarContext,
 } from "./calendar";
 import { TimeText, ZoneName } from "./calendar-time";
+import { checkedDescription, Description } from "./event-description";
 import {
   Title,
   Location,
-  Description,
   Guests,
   guestKey,
   windowIssue,
   eventPoints,
-  checkedDescription,
   timeValues,
   guestsValue,
   writeEvent,

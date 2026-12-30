@@ -166,7 +166,7 @@ import {
 import { sendExisting, sendStaged } from "../google/send";
 import { forwardFiles, forwardPlan, MAX_FORWARD_FILES } from "../google/forward";
 import { addresses, header, readMessage, attachmentParts, otherParts } from "../google/message";
-import { DESCRIPTION_EXPECTS } from "../google/event-write";
+import { DESCRIPTION_EXPECTS } from "../google/event-description";
 import {
   CreateEventInput,
   CreatedEvent,

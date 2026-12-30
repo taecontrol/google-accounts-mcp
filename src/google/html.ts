@@ -324,6 +324,13 @@ const BLOCKS = new Set([
   "ul",
 ]);
 
+const HTML_FORMATTING = new RegExp(
+  String.raw`</?(?:${[...BLOCKS].join("|")}|a|b|br|code|del|em|font|i|img|ins|mark|s|span|strike|strong|sub|sup|td|th|u)(?:[ \t\n\f\r]|/?>)`,
+  "i",
+);
+
+export const hasHtmlFormatting = (text: string): boolean => HTML_FORMATTING.test(text);
+
 export async function htmlToText(html: string, onCut: () => void = () => {}): Promise<string> {
   const parts: string[] = [];
   const node: string[] = [];

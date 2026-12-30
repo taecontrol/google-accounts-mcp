@@ -161,9 +161,9 @@ it.each([
   },
 );
 
-it("preserves plain descriptions with angle-bracket URLs and mailboxes", async () => {
+it("preserves plain descriptions with angle-bracket placeholders, URLs and mailboxes", async () => {
   const f = await eventsFixture("read_event");
-  const description = "Em <em@example.com>\nJoin <https://zoom.us/j/1> & bring notes";
+  const description = "Em <em@example.com>\nJoin <https://zoom.us/j/1> & bring notes for <team>";
   calendarFake(list(PRIMARY_CALENDAR));
   eventsFake({ [PERSONAL]: { events: { e1: Response.json(eventFixture({ description })) } } });
   expect((await answer(await readEventCall(f))).description).toBe(description);

@@ -3,55 +3,17 @@ import type { ViewValue } from "../approvals/model";
 import { ToolFailure } from "../mcp/failures";
 import type { Send } from "../mcp/tools";
 import { canonicalZone, instantOf, parseTime, viewTime, zonedIso } from "./calendar-time";
-import { htmlToText } from "./html";
 import { CALENDAR_API } from "./calendar";
 import { googleRequest, readJson } from "./get";
 
 export const MAX_TITLE = 1_000;
 export const MAX_LOCATION = 1_000;
-export const MAX_DESCRIPTION = 8_000;
 export const MAX_GUESTS = 50;
 export const NOT_CREATED: readonly number[] = [400, 403, 404, 429];
-export const DESCRIPTION_EXPECTS =
-  "plain text of at most 8,000 UTF-8 bytes after HTML encoding, counting each line break, tab, quote, and backslash as 2, without other control characters";
 const noControls = Schema.isPattern(/^[^\p{Cc}]*$/u);
 export const Title = Schema.String.check(Schema.isBetweenLength(1, MAX_TITLE), noControls);
 export const Location = Schema.String.check(Schema.isMaxLength(MAX_LOCATION), noControls);
 
-const descriptionForGoogle = (text: string): string =>
-  /[<>&]/.test(text)
-    ? `<span>${text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\n", "<br>")}</span>`
-    : text;
-export const descriptionSize = (text: string): number => {
-  const sent = descriptionForGoogle(text);
-  return new TextEncoder().encode(sent).byteLength + (sent.match(/[\n\t"\\]/g)?.length ?? 0);
-};
-export const Description = Schema.String.check(
-  Schema.makeFilter((text) => !/\p{Cc}/u.test(text.replaceAll("\n", "").replaceAll("\t", ""))),
-  Schema.makeFilter((text) => descriptionSize(text) <= MAX_DESCRIPTION),
-);
-export const checkedDescription = (text: string): Effect.Effect<string, ToolFailure> =>
-  descriptionForGoogle(text) === text
-    ? Effect.succeed(text)
-    : Effect.tryPromise({
-        try: () => htmlToText(descriptionForGoogle(text)),
-        catch: () => new ToolFailure({ code: "google_unavailable" }),
-      }).pipe(
-        Effect.flatMap((roundTrip) =>
-          roundTrip === text
-            ? Effect.succeed(descriptionForGoogle(text))
-            : Effect.fail(
-                new ToolFailure({
-                  code: "invalid_arguments",
-                  field: {
-                    name: "description",
-                    expects:
-                      "text that Google Calendar can keep exactly: remove tabs, repeated spaces, leading or trailing whitespace, and line breaks that collapse in HTML",
-                  },
-                }),
-              ),
-        ),
-      );
 export const GuestAddress = Schema.String.check(
   Schema.isMaxLength(254),
   Schema.isPattern(

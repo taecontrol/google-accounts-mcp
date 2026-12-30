@@ -6,7 +6,7 @@ import { calendarContext, get, readableCalendar, type Calendar } from "./calenda
 import { canonicalZone, EventPoint, eventInstant, eventTime, rangeOf } from "./calendar-time";
 import { REQUESTS_AT_ONCE } from "./get";
 import { boundedList, shortJson } from "./bounds";
-import { htmlToText } from "./html";
+import { plainDescription } from "./event-description";
 
 export const DEFAULT_EVENT_LIMIT = 25;
 export const MAX_EVENT_LIMIT = 50;
@@ -24,11 +24,6 @@ export const EventId = Schema.String.check(
 
 export const EVENT_ID_EXPECTS =
   "an event ID of 1 to 1,024 letters, digits, hyphens, or underscores";
-
-export const plainDescription = (text: string) =>
-  /<\/?(?:br|p|div|span|a|b|strong|i|em|u|ul|ol|li)(?:\s|\/?>)/i.test(text)
-    ? Effect.tryPromise({ try: () => htmlToText(text), catch: unavailable })
-    : Effect.succeed(text);
 
 const Person = Schema.Struct({
   email: Schema.optionalKey(Schema.String),
