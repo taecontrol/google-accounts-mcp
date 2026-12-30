@@ -27,9 +27,16 @@ it("returns three messages oldest first, with original headers, dates, labels an
     { name: "From", value: '"Lee, Sam" <sam@example.com>' },
     {
       name: "To",
-      value: '"Doe, Alex" <alex.personal@example.com>, Team <one,two@example.com>, kim@example.com',
+      value:
+        '"Doe, Alex" <alex.personal@example.com>, Team <one,two@example.com>, ' +
+        "alex@example.test (Ng, Alex), sam@example.test",
     },
-    { name: "Cc", value: '"Escaped \\"name, Sam" <sam@example.com>, jo@example.com' },
+    {
+      name: "Cc",
+      value:
+        '"Escaped \\"name, Sam" <sam@example.com>, ' +
+        'jo@example.com (Notes (West, East), \\) and "<), kim@example.com',
+    },
     { name: "Bcc", value: "hidden@example.com, other@example.com" },
   ];
   const third = { ...message("m3", "Third"), labelIds: ["TRASH"], internalDate: "1794390100999" };
@@ -54,9 +61,14 @@ it("returns three messages oldest first, with original headers, dates, labels an
       to: [
         '"Doe, Alex" <alex.personal@example.com>',
         "Team <one,two@example.com>",
+        "alex@example.test (Ng, Alex)",
+        "sam@example.test",
+      ],
+      cc: [
+        '"Escaped \\"name, Sam" <sam@example.com>',
+        'jo@example.com (Notes (West, East), \\) and "<)',
         "kim@example.com",
       ],
-      cc: ['"Escaped \\"name, Sam" <sam@example.com>', "jo@example.com"],
       bcc: ["hidden@example.com", "other@example.com"],
       date: "2026-11-11T09:41:36Z",
       labels: ["INBOX", "UNREAD"],
