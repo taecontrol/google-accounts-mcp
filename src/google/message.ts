@@ -133,8 +133,6 @@ const messageBody = (raw: RawMessage) => {
   const html: BodyPart[] = [];
   const sources = new Map<RawPart, BodyPart>();
   const source = (part: RawPart, kind: BodyPart["kind"]): BodyPart => {
-    const found = sources.get(part);
-    if (found) return found;
     const body: BodyPart = {
       kind,
       size: part.body.size,
@@ -145,22 +143,10 @@ const messageBody = (raw: RawMessage) => {
           : { data: "" }),
     };
     sources.set(part, body);
+    if (kind === "html" && body.size <= PAGE_BODY_BYTES && part.body.data !== undefined)
+      html.push(body);
     return body;
   };
-  const collect = (part: RawPart) => {
-    const mimeType = part.mimeType.toLowerCase();
-    if (mimeType.startsWith("multipart/")) {
-      part.parts?.forEach(collect);
-      return;
-    }
-    if (
-      mimeType === "text/html" &&
-      part.body.size <= PAGE_BODY_BYTES &&
-      part.body.data !== undefined
-    )
-      html.push(source(part, "html"));
-  };
-  collect(raw.payload);
   const readable = (body: Body) => body.kind === "alternative" || body.size <= PAGE_BODY_BYTES;
   const hasPlain = (bodies: Body[]) =>
     bodies.some((body) => body.kind === "alternative" || (body.kind === "plain" && readable(body)));
@@ -186,7 +172,8 @@ const messageBody = (raw: RawMessage) => {
     if (mimeType === "text/html") return [source(part, "html")];
     return [];
   };
-  return { body: select(raw.payload), html, sources };
+  const body = select(raw.payload);
+  return { body, html, sources };
 };
 export const otherParts = (raw: RawMessage): RawPart[] => {
   const { body, sources } = messageBody(raw);
