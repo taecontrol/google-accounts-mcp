@@ -148,6 +148,18 @@ it("sends nothing when every requested value already matches, comparing descript
   ).toEqual({ account: PERSONAL, calendar: PERSONAL, event: "e1", link: eventFixture().htmlLink });
   expect(sent.map((r) => r.method)).toEqual(["GET"]);
 });
+
+it("does not patch a heading when its text already matches the requested description", async () => {
+  const { f, sent } = await setup({
+    description: "<h2>Agenda</h2>",
+    attendees: [{ email: "guest@example.com" }],
+  });
+  await answer(await call(f, { description: "Agenda" }));
+  expect(
+    sent.filter((r) => r.method !== "GET").map((r) => `${r.method} ${new URL(r.url).search}`),
+  ).toEqual([]);
+});
+
 it("does not patch an empty description when Google has none", async () => {
   const { f, sent } = await setup();
   await answer(await call(f, { description: "" }));

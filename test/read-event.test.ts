@@ -150,6 +150,7 @@ it.each([
   },
   { formatting: "strong alone", description: "<strong>Budget</strong>", plain: "Budget" },
   { formatting: "em alone", description: "<em>schedule</em>", plain: "schedule" },
+  { formatting: "a heading", description: "<h2>Agenda</h2>", plain: "Agenda" },
 ])(
   "converts $formatting in Calendar descriptions to plain text",
   async ({ description, plain }) => {
