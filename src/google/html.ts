@@ -269,7 +269,12 @@ export const decodeEntities = (text: string): string =>
 
 const contentIdFromSrc = (raw: string | null): string | null => {
   const src = decodeEntities(raw ?? "").trim();
-  return src.startsWith("cid:") ? src.slice(4) : null;
+  if (!/^cid:/i.test(src)) return null;
+  try {
+    return decodeURIComponent(src.slice(4));
+  } catch {
+    return null;
+  }
 };
 
 export async function referencedContentIds(html: readonly string[]): Promise<ReadonlySet<string>> {
