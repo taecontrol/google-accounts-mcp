@@ -598,6 +598,48 @@ it("marks inline attachments only for Content-IDs named by a src attribute", asy
 });
 
 it.each([
+  ["cid:logo@example.test", "logo@example.test", "Body [image: Example]", true],
+  ["CID:logo@example.test", "logo@example.test", "Body [image: Example]", true],
+  ["cid:logo%40example.test", "logo@example.test", "Body [image: Example]", true],
+  [
+    " CiD&#58;Logo+&#37;252f%40example.test ",
+    "Logo+%2f@example.test",
+    "Body [image: Example]",
+    true,
+  ],
+  ["cid:Logo@example.test", "logo@example.test", "Body [image: Example]", false],
+  ["cid:logo%ZZ@example.test", "logo%ZZ@example.test", "Body", false],
+  ["cid:logo%FF@example.test", "logo%FF@example.test", "Body", false],
+  ["https://example.test/cid:logo%40example.test", "logo@example.test", "Body", false],
+])("handles an HTML image with src %s", async (src, contentId, text, inline) => {
+  const f = await allowed();
+  const payload = tree("multipart/related", [
+    part("text/html", `<p>Body <img src="${src}" alt="Example"></p>`, "0"),
+    {
+      ...part("image/png", "", "1", "logo.png"),
+      headers: [{ name: "Content-ID", value: `<${contentId}>` }],
+      body: { size: 15, attachmentId: "image-bytes" },
+    },
+  ]);
+  serveThread([{ ...message(), payload }]);
+
+  const [found] = (await result(await read(f))).messages;
+  expect({ text: found?.text, attachments: found?.attachments }).toEqual({
+    text,
+    attachments: [
+      {
+        attachment: "1",
+        filename: "logo.png",
+        type: "image/png",
+        size: 15,
+        ...(inline ? { inline: true } : {}),
+      },
+    ],
+  });
+  expect(google.attachmentRequests).toEqual([]);
+});
+
+it.each([
   {
     field: "thread",
     ids: [
